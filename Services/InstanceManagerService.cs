@@ -106,11 +106,32 @@ public class InstanceManagerService : IInstanceManagerService
         if (instanceName.Any(c => invalidChars.Contains(c)))
             return new ValidationResult(false, "Nazwa instancji zawiera niedozwolone znaki.");
 
-        if (string.IsNullOrWhiteSpace(parentFolder) || !Directory.Exists(parentFolder))
-            return new ValidationResult(false, "Wybrany folder docelowy nie istnieje.");
+        if (string.IsNullOrWhiteSpace(parentFolder))
+            return new ValidationResult(false, "Ścieżka folderu docelowego nie może być pusta.");
 
-        var targetPath = Path.Combine(parentFolder, instanceName);
-        var targetFullPath = Path.GetFullPath(targetPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var invalidPathChars = Path.GetInvalidPathChars();
+        if (parentFolder.Any(c => invalidPathChars.Contains(c)))
+            return new ValidationResult(false, "Ścieżka folderu docelowego zawiera niedozwolone znaki.");
+
+        if (!Path.IsPathRooted(parentFolder))
+            return new ValidationResult(false, "Podaj pełną ścieżkę folderu docelowego (np. C:\\...\\Among Us Instances).");
+
+        string targetPath;
+        string targetFullPath;
+        try
+        {
+            var parentFullPath = Path.GetFullPath(parentFolder);
+            var root = Path.GetPathRoot(parentFullPath);
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                return new ValidationResult(false, $"Wskazany dysk lub ścieżka główna nie istnieje: {root}");
+
+            targetPath = Path.Combine(parentFullPath, instanceName);
+            targetFullPath = Path.GetFullPath(targetPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch (Exception ex)
+        {
+            return new ValidationResult(false, $"Nieprawidłowa ścieżka folderu docelowego: {ex.Message}");
+        }
 
         // Zabezpieczenie przed nadpisaniem głównej gry
         if (!string.IsNullOrWhiteSpace(sourceGamePath))
@@ -180,9 +201,27 @@ public class InstanceManagerService : IInstanceManagerService
             throw new InvalidOperationException($"Źródłowy folder gry Among Us jest nieprawidłowy: {sourceVal.Message}");
         }
 
-        if (!Directory.Exists(targetDirectory))
+        var parentDir = Path.GetDirectoryName(targetDirectory);
+        bool createdTargetDir = !Directory.Exists(targetDirectory);
+        try
         {
-            Directory.CreateDirectory(targetDirectory);
+            if (!string.IsNullOrEmpty(parentDir) && !Directory.Exists(parentDir))
+            {
+                Directory.CreateDirectory(parentDir);
+            }
+
+            if (!Directory.Exists(targetDirectory))
+            {
+                Directory.CreateDirectory(targetDirectory);
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException($"Brak uprawnień do utworzenia folderu instancji:\n{targetDirectory}");
+        }
+        catch (IOException ex)
+        {
+            throw new InvalidOperationException($"Błąd dysku podczas tworzenia folderu instancji:\n{ex.Message}");
         }
 
         // 2. Pobieramy listę plików do skopiowania ze źródła
@@ -213,31 +252,46 @@ public class InstanceManagerService : IInstanceManagerService
         int total = filesToCopy.Count;
         if (total == 0)
         {
+            if (createdTargetDir && Directory.Exists(targetDirectory))
+            {
+                try { Directory.Delete(targetDirectory, true); } catch { }
+            }
             throw new InvalidOperationException("Nie znaleziono plików gry w wybranym folderze źródłowym!");
         }
 
-        // 3. Kopiowanie asynchroniczne z raportowaniem postępu
-        await Task.Run(() =>
+        // 3. Kopiowanie asynchroniczne z raportowaniem postępu i bezpiecznym wycofaniem w razie błędu
+        try
         {
-            for (int i = 0; i < total; i++)
+            await Task.Run(() =>
             {
-                ct.ThrowIfCancellationRequested();
-                var sourceFile = filesToCopy[i];
-                var relPath = Path.GetRelativePath(sourceGamePath, sourceFile);
-                var destFile = Path.Combine(targetDirectory, relPath);
-
-                var destDir = Path.GetDirectoryName(destFile);
-                if (!string.IsNullOrEmpty(destDir) && !Directory.Exists(destDir))
+                for (int i = 0; i < total; i++)
                 {
-                    Directory.CreateDirectory(destDir);
+                    ct.ThrowIfCancellationRequested();
+                    var sourceFile = filesToCopy[i];
+                    var relPath = Path.GetRelativePath(sourceGamePath, sourceFile);
+                    var destFile = Path.Combine(targetDirectory, relPath);
+
+                    var destDir = Path.GetDirectoryName(destFile);
+                    if (!string.IsNullOrEmpty(destDir) && !Directory.Exists(destDir))
+                    {
+                        Directory.CreateDirectory(destDir);
+                    }
+
+                    File.Copy(sourceFile, destFile, overwrite: true);
+
+                    double percent = 10.0 + ((double)(i + 1) / total * 80.0);
+                    progress?.Report(new OperationProgress(percent, $"Kopiowanie ({i + 1}/{total}): {Path.GetFileName(destFile)}"));
                 }
-
-                File.Copy(sourceFile, destFile, overwrite: true);
-
-                double percent = 10.0 + ((double)(i + 1) / total * 80.0);
-                progress?.Report(new OperationProgress(percent, $"Kopiowanie ({i + 1}/{total}): {Path.GetFileName(destFile)}"));
+            }, ct);
+        }
+        catch
+        {
+            if (createdTargetDir && Directory.Exists(targetDirectory))
+            {
+                try { Directory.Delete(targetDirectory, true); } catch { }
             }
-        }, ct);
+            throw;
+        }
 
         // 4. Weryfikacja skopiowanej instancji
         progress?.Report(new OperationProgress(92, "Weryfikacja skopiowanych plików gry..."));

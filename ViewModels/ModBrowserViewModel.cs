@@ -242,7 +242,11 @@ public partial class ModBrowserViewModel : ObservableObject
 
         if (FilterStatus == "Installed")
         {
-            list = list.Where(m => m.Status == ModInstallationStatus.Installed || m.Status == ModInstallationStatus.UpdateAvailable);
+            list = list.Where(m =>
+                m.Status == ModInstallationStatus.Installed ||
+                m.Status == ModInstallationStatus.InstalledUnknownVersion ||
+                m.Status == ModInstallationStatus.PartiallyDetected ||
+                m.Status == ModInstallationStatus.UpdateAvailable);
         }
         else if (FilterStatus == "NotInstalled")
         {
@@ -320,6 +324,27 @@ public partial class ModBrowserViewModel : ObservableObject
         {
             MessageBox.Show("Gra Among Us jest uruchomiona! Zamknij grę przed instalacją modyfikacji.", "Gra aktywna", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
+        }
+
+        // Sprawdzenie przed instalacją czy mod jest już obecny na dysku
+        if (target.Status is ModInstallationStatus.Installed or ModInstallationStatus.InstalledUnknownVersion or ModInstallationStatus.PartiallyDetected)
+        {
+            string statusText = target.Status switch
+            {
+                ModInstallationStatus.InstalledUnknownVersion => "wykryto pliki (wersja nieznana)",
+                ModInstallationStatus.PartiallyDetected => "wykryto częściowo",
+                _ => $"zainstalowana wersja: {target.InstalledVersion ?? "nieznana"}"
+            };
+
+            var overwriteConfirm = MessageBox.Show(
+                $"Modyfikacja '{target.Name}' jest już obecna w środowisku '{SelectedTarget.Name}' ({statusText}).\n\n" +
+                $"Czy na pewno chcesz kontynuować i nadpisać istniejące pliki?",
+                "Mod jest już zainstalowany",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (overwriteConfirm != MessageBoxResult.Yes)
+                return;
         }
 
         var chosenRelease = (target == SelectedMod) ? SelectedRelease : null;

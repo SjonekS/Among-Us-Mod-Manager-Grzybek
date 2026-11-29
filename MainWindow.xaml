@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:viewmodels="clr-namespace:AmongUsModManager.ViewModels"
         xmlns:controls="clr-namespace:AmongUsModManager.Views.Controls"
+        xmlns:helpers="clr-namespace:AmongUsModManager.Helpers"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=viewmodels:MainViewModel}"
         Title="Among Us Mod Manager v3.0 TEST" 
@@ -1156,39 +1157,67 @@
                                                             </StackPanel>
                                                         </StackPanel>
 
-                                                        <Border Grid.Column="2" CornerRadius="4" Padding="6,2" VerticalAlignment="Top" Margin="4,0,0,0">
-                                                            <Border.Style>
-                                                                <Style TargetType="Border">
-                                                                    <Setter Property="Background" Value="#1E293B" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Status}" Value="Installed">
-                                                                            <Setter Property="Background" Value="#143A2A" />
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding Status}" Value="MissingCoreDependency">
-                                                                            <Setter Property="Background" Value="#452B14" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Border.Style>
-                                                            <TextBlock FontSize="11" FontWeight="Bold">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="TextBlock">
-                                                                        <Setter Property="Text" Value="Dostępny" />
-                                                                        <Setter Property="Foreground" Value="#94A3B8" />
+                                                        <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="4,0,0,0">
+                                                            <Border CornerRadius="4" Padding="6,2" HorizontalAlignment="Right" ToolTip="{Binding DetectionNote}">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="#1E293B" />
                                                                         <Style.Triggers>
                                                                             <DataTrigger Binding="{Binding Status}" Value="Installed">
-                                                                                <Setter Property="Text" Value="Zainstalowany" />
-                                                                                <Setter Property="Foreground" Value="#34D399" />
+                                                                                <Setter Property="Background" Value="#143A2A" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="InstalledUnknownVersion">
+                                                                                <Setter Property="Background" Value="#172E47" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="PartiallyDetected">
+                                                                                <Setter Property="Background" Value="#452B14" />
                                                                             </DataTrigger>
                                                                             <DataTrigger Binding="{Binding Status}" Value="MissingCoreDependency">
-                                                                                <Setter Property="Text" Value="Wymaga TouMira" />
-                                                                                <Setter Property="Foreground" Value="#FBBF24" />
+                                                                                <Setter Property="Background" Value="#452B14" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock FontSize="11" FontWeight="Bold">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Text" Value="Dostępny" />
+                                                                            <Setter Property="Foreground" Value="#94A3B8" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding Status}" Value="Installed">
+                                                                                    <Setter Property="Text" Value="Zainstalowany" />
+                                                                                    <Setter Property="Foreground" Value="#34D399" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding Status}" Value="InstalledUnknownVersion">
+                                                                                    <Setter Property="Text" Value="Wersja nieznana" />
+                                                                                    <Setter Property="Foreground" Value="#38BDF8" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding Status}" Value="PartiallyDetected">
+                                                                                    <Setter Property="Text" Value="Wykryto częściowo" />
+                                                                                    <Setter Property="Foreground" Value="#FBBF24" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding Status}" Value="MissingCoreDependency">
+                                                                                    <Setter Property="Text" Value="Wymaga TouMira" />
+                                                                                    <Setter Property="Foreground" Value="#FBBF24" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding InstalledVersion}" FontSize="10.5" FontWeight="SemiBold" Foreground="#6EE7B7" HorizontalAlignment="Right" Margin="0,3,2,0">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="Installed">
+                                                                                <Setter Property="Visibility" Value="Visible" />
                                                                             </DataTrigger>
                                                                         </Style.Triggers>
                                                                     </Style>
                                                                 </TextBlock.Style>
                                                             </TextBlock>
-                                                        </Border>
+                                                        </StackPanel>
                                                     </Grid>
 
                                                     <!-- Opis moda -->
@@ -1216,6 +1245,12 @@
                                                                         <Setter Property="Visibility" Value="Collapsed" />
                                                                         <Style.Triggers>
                                                                             <DataTrigger Binding="{Binding Status}" Value="Installed">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="InstalledUnknownVersion">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="PartiallyDetected">
                                                                                 <Setter Property="Visibility" Value="Visible" />
                                                                             </DataTrigger>
                                                                         </Style.Triggers>
@@ -1657,7 +1692,7 @@
                                                 </DataTemplate>
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
-                                        <TextBlock Text="{Binding ModBrowser.SelectedMod.InstalledVersion, StringFormat='Aktualnie zainstalowana wersja: {0}', FallbackValue='Aktualnie zainstalowana wersja: Brak'}" FontSize="11" Foreground="{DynamicResource SubTextColor}" Margin="0,6,0,0" />
+                                        <TextBlock Text="{Binding ModBrowser.SelectedMod.InstalledVersion, StringFormat='Aktualnie zainstalowana wersja: {0}', TargetNullValue='Aktualnie zainstalowana wersja: Brak'}" FontSize="11.5" FontWeight="SemiBold" Foreground="#34D399" Margin="0,6,0,0" />
                                     </StackPanel>
                                 </Border>
 
@@ -1685,8 +1720,8 @@
                             </StackPanel>
 
                             <Border Grid.Row="1" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                    <TextBlock Text="{Binding ModBrowser.SelectedRelease.ReleaseNotes, TargetNullValue='Brak opisu zmian dla tego wydania.'}" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" LineHeight="18" />
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+                                    <TextBlock helpers:MarkdownTextHelper.MarkdownText="{Binding ModBrowser.SelectedRelease.ReleaseNotes}" TextWrapping="Wrap" LineHeight="19" />
                                 </ScrollViewer>
                             </Border>
                         </Grid>
@@ -1710,6 +1745,12 @@
                                         <Setter Property="Visibility" Value="Collapsed" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding ModBrowser.SelectedMod.Status}" Value="Installed">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ModBrowser.SelectedMod.Status}" Value="InstalledUnknownVersion">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ModBrowser.SelectedMod.Status}" Value="PartiallyDetected">
                                                 <Setter Property="Visibility" Value="Visible" />
                                             </DataTrigger>
                                         </Style.Triggers>
