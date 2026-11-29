@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:viewmodels="clr-namespace:AmongUsModManager.ViewModels"
+        xmlns:controls="clr-namespace:AmongUsModManager.Views.Controls"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=viewmodels:MainViewModel}"
         Title="Among Us Mod Manager v3.0 TEST" 
@@ -304,7 +305,9 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="24">
+    <Grid>
+        <Grid x:Name="MainContentRoot" Background="{DynamicResource WindowBackground}">
+            <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /> <!-- 0: Top Header (Wyższy poziom) -->
             <RowDefinition Height="Auto" /> <!-- 1: Dedykowany Pasek Zakładek -->
@@ -356,17 +359,25 @@
                 </Button>
 
                 <Button Content="🐙 GitHub" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,10,0" Padding="14,9" Command="{Binding OpenGitHubRepoCommand}" ToolTip="Otwórz repozytorium kodu menedżera na GitHub" />
-                <Button Content="🎓 Samouczek" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,10,0" Padding="14,9" Command="{Binding StartTourCommand}" ToolTip="Uruchom interaktywny przewodnik po aplikacji" />
-                <Button Content="🚀 Uruchom grę Steam" Style="{StaticResource PrimaryButtonStyle}" Padding="20,9" Command="{Binding LaunchGameCommand}" IsEnabled="{Binding IsGamePathValid}" ToolTip="Uruchom grę z oficjalnej instalacji Steam" />
+                <Button Content="🎓 Samouczek ▾" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,10,0" Padding="14,9" Click="TutorialButton_Click" ToolTip="Wybierz i uruchom interaktywny przewodnik">
+                    <Button.ContextMenu>
+                        <ContextMenu Background="#131B27" BorderBrush="{DynamicResource AccentColor}" BorderThickness="1">
+                            <MenuItem Header="🛸 1. Podstawy programu (Główna gra, Pomoc, Ustawienia)" Command="{Binding StartCoreTutorialCommand}" Foreground="#FFFFFF" />
+                            <MenuItem Header="📦 2. Kapsuły czasu (Niezależne instancje)" Command="{Binding StartInstancesTutorialCommand}" Foreground="#FFFFFF" />
+                            <MenuItem Header="🌐 3. Przeglądarka modyfikacji (Katalog, instalacja)" Command="{Binding StartBrowserTutorialCommand}" Foreground="#FFFFFF" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Button x:Name="BtnLaunchSteamGame" Content="🚀 Uruchom grę Steam" Style="{StaticResource PrimaryButtonStyle}" Padding="20,9" Command="{Binding LaunchGameCommand}" IsEnabled="{Binding IsGamePathValid}" ToolTip="Uruchom grę z oficjalnej instalacji Steam" />
             </StackPanel>
         </Grid>
 
         <!-- 1. Dedykowany Pasek Kategorii (Category Navigation Bar) -->
-        <Border Grid.Row="1" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,16">
+        <Border x:Name="CatBar" Grid.Row="1" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,16">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly">
                 <StackPanel Orientation="Horizontal">
                     <!-- Zakładka 0: Steam -->
-                    <Button Command="{Binding SetTabCommand}" CommandParameter="0" ToolTip="Oficjalna gra Among Us na platformie Steam">
+                    <Button x:Name="BtnTabSteam" Command="{Binding SetTabCommand}" CommandParameter="0" ToolTip="Oficjalna gra Among Us na platformie Steam">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource CategoryTileButtonStyle}">
                                 <Style.Triggers>
@@ -412,7 +423,7 @@
                     </Button>
 
                     <!-- Zakładka 1: Instancje -->
-                    <Button Command="{Binding SetTabCommand}" CommandParameter="1" ToolTip="Niezależne instalacje gry i modów">
+                    <Button x:Name="BtnTabInstances" Command="{Binding SetTabCommand}" CommandParameter="1" ToolTip="Niezależne instalacje gry i modów">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource CategoryTileButtonStyle}">
                                 <Style.Triggers>
@@ -458,7 +469,7 @@
                     </Button>
 
                     <!-- Zakładka 2: Przeglądarka -->
-                    <Button Command="{Binding SetTabCommand}" CommandParameter="2" ToolTip="Katalog modyfikacji ze społeczności">
+                    <Button x:Name="BtnTabBrowser" Command="{Binding SetTabCommand}" CommandParameter="2" ToolTip="Katalog modyfikacji ze społeczności">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource CategoryTileButtonStyle}">
                                 <Style.Triggers>
@@ -507,7 +518,7 @@
                     <Border Width="1" Background="{DynamicResource CardBorder}" Margin="4,8,16,8" />
 
                     <!-- Zakładka 3: Pomoc -->
-                    <Button Command="{Binding SetTabCommand}" CommandParameter="3" ToolTip="Narzędzia naprawcze i dziennik zdarzeń">
+                    <Button x:Name="BtnTabHelp" Command="{Binding SetTabCommand}" CommandParameter="3" ToolTip="Narzędzia naprawcze i dziennik zdarzeń">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource CategoryTileButtonStyle}">
                                 <Style.Triggers>
@@ -553,7 +564,7 @@
                     </Button>
 
                     <!-- Zakładka 4: Ustawienia -->
-                    <Button Command="{Binding SetTabCommand}" CommandParameter="4" ToolTip="Konfiguracja wyglądu, motywów i kopii zapasowych">
+                    <Button x:Name="BtnTabSettings" Command="{Binding SetTabCommand}" CommandParameter="4" ToolTip="Konfiguracja wyglądu, motywów i kopii zapasowych">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource CategoryTileButtonStyle}">
                                 <Style.Triggers>
@@ -635,7 +646,7 @@
             <!-- ======================================================== -->
             <!-- ZAKŁADKA 0: GŁÓWNA GRA STEAM (TYLKO DLA INSTALACJI STEAM) -->
             <!-- ======================================================== -->
-            <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="20">
+            <Border x:Name="SteamTabPanel" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="10" Padding="20">
                 <Border.RenderTransform>
                     <TranslateTransform Y="0" />
                 </Border.RenderTransform>
@@ -669,20 +680,20 @@
                     </Grid.RowDefinitions>
 
                     <!-- Nagłówek Zakładki w Lewym Górnym Rogu -->
-                    <StackPanel Grid.Row="0" Margin="0,0,0,16">
+                    <StackPanel x:Name="SteamTabHeader" Grid.Row="0" Margin="0,0,0,16">
                         <TextBlock Text="🎮 Główna Gra (Steam)" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" />
                         <TextBlock Text="Zarządzaj oficjalną instalacją gry Among Us na platformie Steam oraz pakietem TouMira Core." FontSize="12" Foreground="{DynamicResource SubTextColor}" Margin="0,3,0,0" />
                     </StackPanel>
 
                     <!-- Karta Ścieżki Gry Steam -->
-                    <Border Grid.Row="1" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,16">
+                    <Border x:Name="SteamStatusCard" Grid.Row="1" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,16">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <StackPanel VerticalAlignment="Center">
+                            <StackPanel x:Name="SteamLocationInfo" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                     <Border Background="#1E293B" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="4" Padding="8,2" Margin="0,0,8,0">
                                         <TextBlock Text="GŁÓWNA GRA (STEAM)" FontWeight="Bold" FontSize="11" Foreground="#60A5FA" />
@@ -728,13 +739,13 @@
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="Wykryj Steam" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Command="{Binding AutoDetectSteamCommand}" IsEnabled="{Binding IsNotBusy}" ToolTip="Automatycznie wyszukaj grę w bibliotekach Steam" />
                                 <Button Content="Zmień..." Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Command="{Binding BrowseGamePathCommand}" IsEnabled="{Binding IsNotBusy}" ToolTip="Wskaż ręcznie folder zawierający Among Us.exe" />
-                                <Button Content="Otwórz folder" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding OpenGameFolderCommand}" IsEnabled="{Binding IsGamePathValid}" ToolTip="Otwórz folder gry w Eksploratorze Windows" />
+                                <Button x:Name="BtnOpenGameFolder" Content="Otwórz folder" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding OpenGameFolderCommand}" IsEnabled="{Binding IsGamePathValid}" ToolTip="Otwórz folder gry w Eksploratorze Windows" />
                             </StackPanel>
                         </Grid>
                     </Border>
 
                     <!-- Dashboard Modów TouMira dla Steam -->
-                    <Border Grid.Row="2" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="18">
+                    <Border x:Name="TouMiraDashboardCard" Grid.Row="2" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="18">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -747,7 +758,7 @@
                             <TextBlock Grid.Row="0" Text="Zarządzanie Modyfikacją TouMira (Wersja Steam)" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,14" />
 
                             <!-- Version Status Cards Row -->
-                            <Grid Grid.Row="1" Margin="0,0,0,14">
+                            <Grid x:Name="VersionCardsRow" Grid.Row="1" Margin="0,0,0,14">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="14" />
@@ -802,9 +813,9 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
 
-                                <Button Grid.Column="0" Content="Pobierz i zainstaluj na Steam" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding DownloadAndInstallCommand}" IsEnabled="{Binding IsNotBusy}" />
-                                <Button Grid.Column="2" Content="Wybierz ZIP ręcznie" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SelectManualZipCommand}" IsEnabled="{Binding IsNotBusy}" ToolTip="Zainstaluj pobrany wcześniej plik ZIP z dysku do gry Steam" />
-                                <Button Grid.Column="4" Content="Sprawdź wersję" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding IsNotBusy}" ToolTip="Odśwież informację o najnowszej wersji na GitHub" />
+                                <Button x:Name="BtnInstallMainMod" Grid.Column="0" Content="Pobierz i zainstaluj na Steam" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding DownloadAndInstallCommand}" IsEnabled="{Binding IsNotBusy}" />
+                                <Button x:Name="BtnManualZip" Grid.Column="2" Content="Wybierz ZIP ręcznie" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SelectManualZipCommand}" IsEnabled="{Binding IsNotBusy}" ToolTip="Zainstaluj pobrany wcześniej plik ZIP z dysku do gry Steam" />
+                                <Button x:Name="BtnCheckUpdates" Grid.Column="4" Content="Sprawdź wersję" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding IsNotBusy}" ToolTip="Odśwież informację o najnowszej wersji na GitHub" />
                             </Grid>
                         </Grid>
                     </Border>
@@ -848,7 +859,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- Nagłówek zakładki instancji (zabezpieczony przed nachodzeniem na przyciski) -->
-                    <Grid Grid.Row="0" Margin="0,0,0,20">
+                    <Grid x:Name="InstancesHeaderCard" Grid.Row="0" Margin="0,0,0,20">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -859,12 +870,12 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="Odśwież listę" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Command="{Binding RefreshInstancesCommand}" />
-                            <Button Content="+ Utwórz instancję" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ShowCreateInstanceDialogCommand}" />
+                            <Button x:Name="BtnCreateInstance" Content="+ Utwórz instancję" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ShowCreateInstanceDialogCommand}" />
                         </StackPanel>
                     </Grid>
 
                     <!-- Responsywna Siatka Instancji (WrapPanel - automatyczne kolumny na pełnym ekranie) -->
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="InstancesListArea" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding Instances}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -996,7 +1007,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- Nagłówek Zakładki w Lewym Górnym Rogu -->
-                    <StackPanel Grid.Row="0" Margin="0,0,0,16">
+                    <StackPanel x:Name="BrowserTabHeader" Grid.Row="0" Margin="0,0,0,16">
                         <TextBlock Text="🌐 Przeglądarka Modyfikacji" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" />
                         <TextBlock Text="Przeglądaj, pobieraj i instaluj modyfikacje ze społeczności Among Us dla wybranego środowiska gry." FontSize="12" Foreground="{DynamicResource SubTextColor}" Margin="0,3,0,0" />
                     </StackPanel>
@@ -1011,7 +1022,7 @@
                         </Grid.ColumnDefinitions>
 
                         <!-- Selektor instancji docelowej -->
-                        <Border Grid.Column="0" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10,4">
+                        <Border x:Name="BorderTargetSelector" Grid.Column="0" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10,4">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -1026,7 +1037,7 @@
                         </Border>
 
                         <!-- Wyszukiwarka modów -->
-                        <Border Grid.Column="2" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,10,0">
+                        <Border x:Name="BorderModSearchBox" Grid.Column="2" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,6" Margin="0,0,10,0">
                             <Grid>
                                 <TextBlock Text="🔍 Szukaj modyfikacji (nazwa, autor, opis)..." FontSize="12" Foreground="{DynamicResource SubTextColor}" VerticalAlignment="Center" IsHitTestVisible="False">
                                     <TextBlock.Style>
@@ -1045,7 +1056,7 @@
                         </Border>
 
                         <!-- Filtry statusu -->
-                        <StackPanel Grid.Column="3" Orientation="Horizontal">
+                        <StackPanel x:Name="StackModFilterButtons" Grid.Column="3" Orientation="Horizontal">
                             <Button Content="Wszystkie" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Command="{Binding SetFilterCommand}" CommandParameter="All" Padding="12,6" FontSize="12" />
                             <Button Content="Zainstalowane" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Command="{Binding SetFilterCommand}" CommandParameter="Installed" Padding="12,6" FontSize="12" />
                             <Button Content="Dostępne" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SetFilterCommand}" CommandParameter="NotInstalled" Padding="12,6" FontSize="12" />
@@ -1053,7 +1064,7 @@
                     </Grid>
 
                     <!-- Siatka Kart Modów (2 Równe Kolumny) -->
-                    <Grid Grid.Row="2">
+                    <Grid x:Name="ModGridArea" Grid.Row="2">
                         <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <ItemsControl ItemsSource="{Binding PagedMods}">
@@ -1231,7 +1242,7 @@
                     </Grid>
 
                     <!-- Pasek Paginacji (Row 3) -->
-                    <Border Grid.Row="3" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0">
+                    <Border x:Name="BorderPaginationBar" Grid.Row="3" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -1299,7 +1310,7 @@
                             </Border>
 
                             <!-- Suwak Zezwolenia na Usuwanie Plików -->
-                            <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,16">
+                            <Border x:Name="BorderSafetySlider" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,16">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -1368,7 +1379,7 @@
 
                             <!-- Dziennik Diagnostyczny wbudowany w zakładkę Pomoc -->
                             <TextBlock Text="Dziennik Diagnostyczny (Ostatnie zdarzenia):" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8" />
-                            <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10" MinHeight="160" MaxHeight="220" Margin="0,0,0,16">
+                            <Border x:Name="BoxDiagnosticLogs" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10" MinHeight="160" MaxHeight="220" Margin="0,0,0,16">
                                 <ListBox ItemsSource="{Binding Logs}" Background="Transparent" BorderThickness="0" Foreground="#D0D0D5" FontSize="11" FontFamily="Consolas, monospace">
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem">
@@ -1428,7 +1439,7 @@
                         <StackPanel>
                             <!-- Wybór Motywu -->
                             <TextBlock Text="Motyw kolorystyczny aplikacji:" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8" />
-                            <ComboBox ItemsSource="{Binding AvailableThemes}" 
+                            <ComboBox x:Name="SettingsThemeCard" ItemsSource="{Binding AvailableThemes}" 
                                       SelectedItem="{Binding SelectedTheme}"
                                       Style="{StaticResource DarkComboBoxStyle}"
                                       FontSize="13" 
@@ -1539,7 +1550,14 @@
 
             <!-- Prawa strona: Dziennik diagnostyczny & Samouczek -->
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="🎓 Samouczek" Background="Transparent" Foreground="{DynamicResource SubTextColor}" FontSize="12" Padding="8,2" Cursor="Hand" Command="{Binding StartTourCommand}" Margin="0,0,12,0" VerticalAlignment="Center">
+                <Button Content="🎓 Samouczek" Background="Transparent" Foreground="{DynamicResource SubTextColor}" FontSize="12" Padding="8,2" Cursor="Hand" Click="TutorialButton_Click" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <Button.ContextMenu>
+                        <ContextMenu Background="#131B27" BorderBrush="{DynamicResource AccentColor}" BorderThickness="1">
+                            <MenuItem Header="🛸 1. Podstawy programu (Główna gra, Pomoc, Ustawienia)" Command="{Binding StartCoreTutorialCommand}" Foreground="#FFFFFF" />
+                            <MenuItem Header="📦 2. Kapsuły czasu (Niezależne instancje)" Command="{Binding StartInstancesTutorialCommand}" Foreground="#FFFFFF" />
+                            <MenuItem Header="🌐 3. Przeglądarka modyfikacji (Katalog, instalacja)" Command="{Binding StartBrowserTutorialCommand}" Foreground="#FFFFFF" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" TextDecorations="Underline" />
@@ -1556,81 +1574,6 @@
                 </Button>
             </StackPanel>
         </Grid>
-
-        <!-- ======================================================== -->
-        <!-- 5. INTERAKTYWNY SAMOUCZEK SPOTLIGHT (GUIDED TOUR OVERLAY) -->
-        <!-- ======================================================== -->
-        <Border Grid.RowSpan="5" Background="#E6070A10"
-                Visibility="{Binding IsTourActive, Converter={StaticResource BoolToVis}}"
-                Panel.ZIndex="300"
-                SnapsToDevicePixels="True">
-            <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource AccentColor}" BorderThickness="2" CornerRadius="14" Padding="28,24" MaxWidth="540" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" /> <!-- Pasek postępu i krok -->
-                        <RowDefinition Height="Auto" /> <!-- Ikona i Tytuł -->
-                        <RowDefinition Height="*" />    <!-- Treść wyjaśnienia -->
-                        <RowDefinition Height="Auto" /> <!-- Przyciski nawigacyjne -->
-                    </Grid.RowDefinitions>
-
-                    <!-- Wskaźnik kroku + Przycisk zamknij -->
-                    <Grid Grid.Row="0" Margin="0,0,0,16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                <Border Background="{DynamicResource HeaderBadgeBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="4" Padding="8,2" Margin="0,0,8,0">
-                                    <TextBlock Text="{Binding TourCurrentStep, StringFormat='KROK {0} Z 5'}" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource HeaderBadgeFg}" />
-                                </Border>
-                                <TextBlock Text="Przewodnik po funkcjach aplikacji" FontSize="12" Foreground="{DynamicResource SubTextColor}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <!-- Pasek Postępu -->
-                            <ProgressBar Height="4" Minimum="0" Maximum="100" Value="{Binding TourProgressPercent}" Foreground="{DynamicResource AccentColor}" Background="{DynamicResource InputBackground}" BorderThickness="0" />
-                        </StackPanel>
-
-                        <Button Grid.Column="1" Style="{StaticResource CloseIconButtonStyle}" Command="{Binding SkipTourCommand}" ToolTip="Zamknij poradnik" Margin="12,0,0,0" VerticalAlignment="Top" />
-                    </Grid>
-
-                    <!-- Ikona i Tytuł etapu -->
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,14">
-                        <Border Width="48" Height="48" CornerRadius="10" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Margin="0,0,14,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding TourIcon}" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding TourTitle}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap" />
-                            <TextBlock Text="Zobacz najważniejsze możliwości tego widoku" FontSize="11" Foreground="{DynamicResource SubTextColor}" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <!-- Główny opis -->
-                    <Border Grid.Row="2" Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,20">
-                        <TextBlock Text="{Binding TourDescription}" FontSize="13" Foreground="#CBD5E1" TextWrapping="Wrap" LineHeight="20" />
-                    </Border>
-
-                    <!-- Przyciski nawigacyjne na dole -->
-                    <Grid Grid.Row="3">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Pomiń cały poradnik -->
-                        <Button Grid.Column="0" Content="Pomiń cały poradnik" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SkipTourCommand}" Padding="12,8" FontSize="12" />
-
-                        <!-- Wstecz -->
-                        <Button Grid.Column="2" Content="◀ Wstecz" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding PreviousTourStepCommand}" Margin="0,0,8,0" Padding="14,8" FontSize="12" />
-
-                        <!-- Dalej / Zakończ -->
-                        <Button Grid.Column="3" Content="Dalej ➔" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding NextTourStepCommand}" Padding="18,8" FontSize="12" />
-                    </Grid>
-                </Grid>
-            </Border>
-        </Border>
 
         <!-- ======================================================== -->
         <!-- 5b. MODAL SZCZEGÓŁÓW MODA (ROOT GRID)  -->
@@ -1870,5 +1813,12 @@
                 </Grid>
             </Border>
         </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ======================================================== -->
+        <!-- 5. INTERAKTYWNY SAMOUCZEK SPOTLIGHT (PEŁNE OKNO)          -->
+        <!-- ======================================================== -->
+        <controls:SpotlightOverlay x:Name="TutorialSpotlight" Panel.ZIndex="400" />
     </Grid>
 </Window>

@@ -30,6 +30,7 @@ public partial class App : Application
         services.AddSingleton<IInstanceManagerService, InstanceManagerService>();
         services.AddSingleton<IModCleanupService, ModCleanupService>();
         services.AddSingleton<IModCatalogService, ModCatalogService>();
+        services.AddSingleton<ITutorialService, TutorialService>();
 
         // ViewModels
         services.AddTransient<MainViewModel>();

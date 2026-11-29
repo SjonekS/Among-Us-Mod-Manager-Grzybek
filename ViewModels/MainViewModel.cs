@@ -25,6 +25,7 @@ public partial class MainViewModel : ObservableObject
     private readonly IProcessChecker _processChecker;
     private readonly IInstanceManagerService _instanceManager;
     private readonly IModCleanupService _modCleanup;
+    private readonly ITutorialService _tutorialService;
 
     [ObservableProperty]
     private string _gamePath = "";
@@ -128,28 +129,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isManualDeletionEnabled;
 
-    // --- Interaktywny Samouczek Spotlight (Guided Tour) ---
-    [ObservableProperty]
-    private bool _isTourActive;
-
-    [ObservableProperty]
-    private int _tourCurrentStep = 1;
-
-    [ObservableProperty]
-    private int _tourTotalSteps = 5;
-
-    [ObservableProperty]
-    private string _tourTitle = "";
-
-    [ObservableProperty]
-    private string _tourDescription = "";
-
-    [ObservableProperty]
-    private string _tourIcon = "🛸";
-
-    [ObservableProperty]
-    private double _tourProgressPercent = 20;
-
     // --- Autoupdater Launchera (Repozytorium SjonekS/Among-Us-Mod-Manager-Grzybek) ---
     public const string CurrentLauncherVersion = "3.0.0";
     public const string LauncherRepoOwner = "SjonekS";
@@ -181,76 +160,50 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public void StartCoreTutorial()
+    {
+        _tutorialService.StartTutorial("core_v1");
+    }
+
+    [RelayCommand]
+    public void StartInstancesTutorial()
+    {
+        _tutorialService.StartTutorial("instances_v1");
+    }
+
+    [RelayCommand]
+    public void StartBrowserTutorial()
+    {
+        _tutorialService.StartTutorial("mod_browser_v1");
+    }
+
+    [RelayCommand]
     public void StartTour()
     {
-        TourCurrentStep = 1;
-        IsTourActive = true;
-        UpdateTourDisplay();
+        _tutorialService.StartTutorial("core_v1");
     }
 
-    [RelayCommand]
-    private void NextTourStep()
+    partial void OnSelectedTabIndexChanged(int value)
     {
-        if (TourCurrentStep >= TourTotalSteps)
+        if (_tutorialService.IsActive) return;
+
+        if (value == 1 && _tutorialService.ShouldAutoStart("instances_v1"))
         {
-            IsTourActive = false;
-            return;
+            Application.Current.Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(250);
+                if (SelectedTabIndex == 1 && !_tutorialService.IsActive)
+                    _tutorialService.StartTutorial("instances_v1");
+            });
         }
-
-        TourCurrentStep++;
-        UpdateTourDisplay();
-    }
-
-    [RelayCommand]
-    private void PreviousTourStep()
-    {
-        if (TourCurrentStep <= 1) return;
-        TourCurrentStep--;
-        UpdateTourDisplay();
-    }
-
-    [RelayCommand]
-    private void SkipTour()
-    {
-        IsTourActive = false;
-    }
-
-    private void UpdateTourDisplay()
-    {
-        TourProgressPercent = (double)TourCurrentStep / TourTotalSteps * 100.0;
-
-        switch (TourCurrentStep)
+        else if (value == 2 && _tutorialService.ShouldAutoStart("mod_browser_v1"))
         {
-            case 1:
-                TourIcon = "🛸";
-                TourTitle = "Witaj w Among Us Mod Manager v3.0!";
-                TourDescription = "Aplikacja została zaprojektowana od nowa w nowoczesnym i przejrzystym stylu. Zero chaosu – wszystkie narzędzia masz podzielone na 5 wygodnych kategorii powyżej.";
-                SelectedTabIndex = 0;
-                break;
-            case 2:
-                TourIcon = "🎮";
-                TourTitle = "Główna Gra Steam & Pakiet TouMira";
-                TourDescription = "W tej zakładce zarządzasz standardową wersją gry na Steamie. Pobieraj i aktualizuj oficjalny pakiet modów jednym kliknięciem, a przycisk w prawym górnym rogu uruchamia grę przez Steam.";
-                SelectedTabIndex = 0;
-                break;
-            case 3:
-                TourIcon = "📦";
-                TourTitle = "Niezależne Instancje Gry";
-                TourDescription = "Chcesz testować różne mody bez psucia gry na Steamie? Twórz niezależne kopie (instancje), które działają całkowicie autonomicznie i są odporne na aktualizacje Steama.";
-                SelectedTabIndex = 1;
-                break;
-            case 4:
-                TourIcon = "🌐";
-                TourTitle = "Przeglądarka Modyfikacji (Explore)";
-                TourDescription = "Odkrywaj dodatki społeczności Among Us (nowe mapy, role, narzędzia). Wybierz cel instalacji (Steam lub instancję), przejrzyj szczegóły moda i zainstaluj go jednym przyciskiem.";
-                SelectedTabIndex = 2;
-                break;
-            case 5:
-                TourIcon = "🛡";
-                TourTitle = "Pomoc, Diagnostyka i Ustawienia";
-                TourDescription = "W razie problemów zakładka Pomoc oferuje bezpieczne procedury naprawcze (czyszczenie wtyczek, reset plików). W Ustawieniach zmienisz motyw kolorystyczny i przejrzysz kopie zapasowe.";
-                SelectedTabIndex = 3;
-                break;
+            Application.Current.Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(250);
+                if (SelectedTabIndex == 2 && !_tutorialService.IsActive)
+                    _tutorialService.StartTutorial("mod_browser_v1");
+            });
         }
     }
 
@@ -282,7 +235,8 @@ public partial class MainViewModel : ObservableObject
         IProcessChecker processChecker,
         IInstanceManagerService instanceManager,
         IModCleanupService modCleanup,
-        ModBrowserViewModel modBrowser)
+        ModBrowserViewModel modBrowser,
+        ITutorialService tutorialService)
     {
         _configService = configService;
         _modInstaller = modInstaller;
@@ -294,6 +248,15 @@ public partial class MainViewModel : ObservableObject
         _instanceManager = instanceManager;
         _modCleanup = modCleanup;
         ModBrowser = modBrowser;
+        _tutorialService = tutorialService;
+
+        _tutorialService.RequestSwitchTab += tab =>
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                SelectedTabIndex = tab;
+            });
+        };
 
         LoadInitialData();
     }
@@ -313,6 +276,17 @@ public partial class MainViewModel : ObservableObject
 
         // Sprawdź aktualizacje automatycznie w tle przy starcie
         _ = CheckForUpdatesAsync(isInitialCheck: true);
+
+        // Sprawdź autostart samouczka podstaw programu (core_v1)
+        if (_tutorialService.ShouldAutoStart("core_v1"))
+        {
+            Application.Current?.Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(400);
+                if (!_tutorialService.IsActive)
+                    _tutorialService.StartTutorial("core_v1");
+            });
+        }
     }
 
     [RelayCommand]
