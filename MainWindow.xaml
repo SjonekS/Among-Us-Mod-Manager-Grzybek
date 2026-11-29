@@ -776,11 +776,26 @@
 
                                 <!-- Latest Remote Version Box -->
                                 <Border Grid.Column="2" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14">
-                                    <StackPanel>
-                                        <TextBlock Text="Najnowsza dostępna wersja:" FontSize="12" Foreground="{DynamicResource SubTextColor}" Margin="0,0,0,4" />
-                                        <TextBlock Text="{Binding LatestRemoteVersion}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentColor}" Margin="0,0,0,3" />
-                                        <TextBlock Text="Repozytorium GitHub (SjonekS/Miasto-Nasze-Mody)" FontSize="12" Foreground="{DynamicResource SubTextColor}" />
-                                    </StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="Najnowsza dostępna wersja:" FontSize="12" Foreground="{DynamicResource SubTextColor}" Margin="0,0,0,4" />
+                                            <TextBlock Text="{Binding LatestRemoteVersion}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource AccentColor}" Margin="0,0,0,3" />
+                                            <TextBlock Text="Repozytorium GitHub (SjonekS/Miasto-Nasze-Mody)" FontSize="12" Foreground="{DynamicResource SubTextColor}" />
+                                            <ProgressBar Height="3" IsIndeterminate="True" Margin="0,6,0,0"
+                                                         Foreground="{DynamicResource AccentColor}" Background="Transparent" BorderThickness="0"
+                                                         Visibility="{Binding IsCheckingUpdates, Converter={StaticResource BoolToVis}}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="🔄" Style="{StaticResource SecondaryButtonStyle}"
+                                                Command="{Binding CheckForUpdatesCommand}"
+                                                IsEnabled="{Binding IsNotCheckingUpdates}"
+                                                Width="34" Height="34" Padding="0" FontSize="14"
+                                                VerticalAlignment="Top" HorizontalAlignment="Right"
+                                                ToolTip="Odśwież dostępność aktualizacji" />
+                                    </Grid>
                                 </Border>
                             </Grid>
 
@@ -1496,11 +1511,24 @@
 
                             <!-- Źródło wydań -->
                             <TextBlock Text="Źródło wydań moda TouMira:" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8" />
-                            <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,16">
+                            <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,20">
                                 <StackPanel>
                                     <TextBlock Text="GitHub Releases" FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" />
                                     <TextBlock Text="Repozytorium bazowe: https://github.com/SjonekS/Miasto-Nasze-Mody" FontSize="12" Foreground="{DynamicResource SubTextColor}" Margin="0,2,0,0" />
                                 </StackPanel>
+                            </Border>
+
+                            <!-- Dziennik diagnostyczny w Ustawieniach -->
+                            <TextBlock Text="Dziennik diagnostyczny:" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,0,8" />
+                            <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10" MinHeight="120" MaxHeight="180" Margin="0,0,0,16">
+                                <ListBox ItemsSource="{Binding Logs}" Background="Transparent" BorderThickness="0" Foreground="#D0D0D5" FontSize="11" FontFamily="Consolas, monospace">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Padding" Value="2" />
+                                            <Setter Property="Focusable" Value="False" />
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
@@ -1535,45 +1563,8 @@
             </StackPanel>
         </Border>
 
-        <!-- 4. Dolny Pasek Statusu (Czysty, minimalistyczny) -->
-        <Grid Grid.Row="4" Margin="4,0,4,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <!-- Status aplikacji po lewej -->
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource AccentColor}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding MainStatusMessage}" FontSize="12" Foreground="{DynamicResource SubTextColor}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-
-            <!-- Prawa strona: Dziennik diagnostyczny & Samouczek -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="🎓 Samouczek" Background="Transparent" Foreground="{DynamicResource SubTextColor}" FontSize="12" Padding="8,2" Cursor="Hand" Click="TutorialButton_Click" Margin="0,0,12,0" VerticalAlignment="Center">
-                    <Button.ContextMenu>
-                        <ContextMenu Background="#131B27" BorderBrush="{DynamicResource AccentColor}" BorderThickness="1">
-                            <MenuItem Header="🛸 1. Podstawy programu (Główna gra, Pomoc, Ustawienia)" Command="{Binding StartCoreTutorialCommand}" Foreground="#FFFFFF" />
-                            <MenuItem Header="📦 2. Kapsuły czasu (Niezależne instancje)" Command="{Binding StartInstancesTutorialCommand}" Foreground="#FFFFFF" />
-                            <MenuItem Header="🌐 3. Przeglądarka modyfikacji (Katalog, instalacja)" Command="{Binding StartBrowserTutorialCommand}" Foreground="#FFFFFF" />
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" TextDecorations="Underline" />
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
-
-                <Button Content="Dziennik diagnostyczny" Background="Transparent" Foreground="{DynamicResource SubTextColor}" FontSize="12" Padding="8,2" Cursor="Hand" Command="{Binding ToggleLogsCommand}" VerticalAlignment="Center">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" TextDecorations="Underline" />
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
-            </StackPanel>
-        </Grid>
+        <!-- 4. Dolny obszar (usunięto zduplikowane skróty i komunikaty aktualizacji) -->
+        <Grid Grid.Row="4" Visibility="Collapsed" />
 
         <!-- ======================================================== -->
         <!-- 5b. MODAL SZCZEGÓŁÓW MODA (ROOT GRID)  -->

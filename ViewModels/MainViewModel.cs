@@ -26,6 +26,13 @@ public partial class MainViewModel : ObservableObject
     private readonly IInstanceManagerService _instanceManager;
     private readonly IModCleanupService _modCleanup;
     private readonly ITutorialService _tutorialService;
+    private readonly SemaphoreSlim _updateCheckGate = new(1, 1);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotCheckingUpdates))]
+    private bool _isCheckingUpdates;
+
+    public bool IsNotCheckingUpdates => !IsCheckingUpdates;
 
     [ObservableProperty]
     private string _gamePath = "";
@@ -275,7 +282,7 @@ public partial class MainViewModel : ObservableObject
         AddLog("Aplikacja Among Us Mod Manager v3.0 uruchomiona.");
 
         // Sprawdź aktualizacje automatycznie w tle przy starcie
-        _ = CheckForUpdatesAsync(isInitialCheck: true);
+        _ = CheckForUpdatesAsync();
 
         // Sprawdź autostart samouczka podstaw programu (core_v1)
         if (_tutorialService.ShouldAutoStart("core_v1"))
@@ -396,83 +403,109 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task CheckForUpdatesAsync(bool isInitialCheck = false)
+    public async Task CheckForUpdatesAsync()
     {
-        if (IsBusy) return;
+        if (!await _updateCheckGate.WaitAsync(0))
+            return;
 
-        IsBusy = true;
-        IsProgressIndeterminate = true;
-        ProgressTitle = "Sprawdzanie dostępności aktualizacji...";
-        ProgressDetail = "Łączenie z serwerem wydań GitHub...";
+        IsCheckingUpdates = true;
         MainStatusMessage = "Sprawdzanie aktualizacji...";
         AddLog("Sprawdzanie najnowszego wydania TouMira na GitHub...");
 
         try
         {
-            var release = await _gitHubService.GetLatestTouMiraReleaseAsync(log => AddLog(log));
-            if (release != null)
+            var result = await _gitHubService.CheckLatestTouMiraReleaseAsync(log => AddLog(log));
+
+            if (result.Status == ReleaseCheckStatus.Success && result.Release != null)
             {
-                LatestRelease = release;
-                LatestRemoteVersion = release.VersionString;
-
-                string? currentVerStr = IsOperatingOnInstance && SelectedInstance != null
-                    ? SelectedInstance.InstalledVersion
-                    : _configService.State.InstalledMod?.VersionString;
-
-                if (string.IsNullOrWhiteSpace(currentVerStr))
-                {
-                    IsUpdateAvailable = true;
-                    MainStatusMessage = $"Dostępna jest wersja {release.VersionString}.";
-                    AddLog($"Dostępna wersja {release.VersionString} (brak zainstalowanego moda).");
-                }
-                else
-                {
-                    Version.TryParse(currentVerStr.TrimStart('v', 'V'), out var installedVer);
-                    installedVer ??= new Version(0, 0, 0);
-
-                    if (release.Version > installedVer)
-                    {
-                        IsUpdateAvailable = true;
-                        MainStatusMessage = $"Dostępna jest nowa wersja: TouMira {release.VersionString}!";
-                        AddLog($"Wykryto nowszą wersję: {currentVerStr} -> {release.VersionString}");
-                    }
-                    else if (release.Version < installedVer)
-                    {
-                        IsUpdateAvailable = false;
-                        MainStatusMessage = $"Zainstalowana wersja ({currentVerStr}) jest nowsza niż na serwerze.";
-                        AddLog($"Lokalna wersja jest nowsza niż wydanie na serwerze.");
-                    }
-                    else
-                    {
-                        IsUpdateAvailable = false;
-                        MainStatusMessage = "Masz najnowszą wersję modów.";
-                        AddLog($"Modyfikacje są aktualne ({currentVerStr}).");
-                    }
-                }
+                LatestRelease = result.Release;
+                LatestRemoteVersion = result.Release.VersionString;
+                EvaluateUpdateStatusLocally();
+            }
+            else if (result.Status == ReleaseCheckStatus.UnsupportedArchiveFormat)
+            {
+                LatestRemoteVersion = "Nieobsługiwany format";
+                IsUpdateAvailable = false;
+                MainStatusMessage = result.ErrorMessage;
+                AddLog($"[Ostrzeżenie] {result.ErrorMessage}");
+            }
+            else if (result.Status == ReleaseCheckStatus.NoAssetsFound)
+            {
+                LatestRemoteVersion = "Brak plików";
+                IsUpdateAvailable = false;
+                MainStatusMessage = result.ErrorMessage;
+                AddLog(result.ErrorMessage);
             }
             else
             {
-                LatestRemoteVersion = "Brak informacji";
-                MainStatusMessage = "Nie udało się sprawdzić aktualizacji. Sprawdź połączenie z internetem.";
-                AddLog("Nie udało się połączyć z serwerem wydań GitHub.");
+                LatestRemoteVersion = "Brak połączenia";
+                IsUpdateAvailable = false;
+                MainStatusMessage = !string.IsNullOrWhiteSpace(result.ErrorMessage)
+                    ? result.ErrorMessage
+                    : "Nie udało się sprawdzić aktualizacji. Sprawdź połączenie z internetem.";
+                AddLog(MainStatusMessage);
             }
         }
         catch (Exception ex)
         {
-            LatestRemoteVersion = "Brak połączenia";
+            LatestRemoteVersion = "Błąd połączenia";
+            IsUpdateAvailable = false;
             MainStatusMessage = "Nie udało się sprawdzić aktualizacji.";
             AddLog($"Błąd połączenia: {ex.Message}");
         }
         finally
         {
-            IsBusy = false;
-            IsProgressIndeterminate = false;
-            ProgressTitle = "";
-            ProgressDetail = "";
+            IsCheckingUpdates = false;
+            _updateCheckGate.Release();
         }
 
-        // Sprawdz również czy jest nowa wersja samego launchera
-        _ = CheckForLauncherUpdatesAsync();
+        // Sprawdz również czy jest nowa wersja samego launchera (przy starcie lub ręcznym odświeżeniu)
+        await CheckForLauncherUpdatesAsync();
+    }
+
+    private void EvaluateUpdateStatusLocally()
+    {
+        if (LatestRelease == null) return;
+
+        string? currentVerStr = IsOperatingOnInstance && SelectedInstance != null
+            ? SelectedInstance.InstalledVersion
+            : _configService.State.InstalledMod?.VersionString;
+
+        if (string.IsNullOrWhiteSpace(currentVerStr))
+        {
+            IsUpdateAvailable = true;
+            MainStatusMessage = $"Dostępna jest wersja {LatestRelease.VersionString}.";
+            AddLog($"Dostępna wersja {LatestRelease.VersionString} (brak zainstalowanego moda).");
+            return;
+        }
+
+        int? cmp = ModVersionHelper.Compare(LatestRelease.VersionString, currentVerStr);
+        if (!cmp.HasValue)
+        {
+            IsUpdateAvailable = false;
+            MainStatusMessage = $"Nie można jednoznacznie porównać wersji ({currentVerStr} vs {LatestRelease.VersionString}).";
+            AddLog($"Nieznany format wersji przy porównaniu: '{currentVerStr}' vs '{LatestRelease.VersionString}'.");
+            return;
+        }
+
+        if (cmp.Value > 0)
+        {
+            IsUpdateAvailable = true;
+            MainStatusMessage = $"Dostępna jest nowa wersja: TouMira {LatestRelease.VersionString}!";
+            AddLog($"Wykryto nowszą wersję: {currentVerStr} -> {LatestRelease.VersionString}");
+        }
+        else if (cmp.Value < 0)
+        {
+            IsUpdateAvailable = false;
+            MainStatusMessage = $"Zainstalowana wersja ({currentVerStr}) jest nowsza niż na serwerze.";
+            AddLog($"Lokalna wersja ({currentVerStr}) jest nowsza niż wydanie na serwerze.");
+        }
+        else
+        {
+            IsUpdateAvailable = false;
+            MainStatusMessage = "Masz najnowszą wersję modów.";
+            AddLog($"Modyfikacje są aktualne ({currentVerStr}).");
+        }
     }
 
     [RelayCommand]
@@ -480,23 +513,20 @@ public partial class MainViewModel : ObservableObject
     {
         try
         {
-            var release = await _gitHubService.GetLatestReleaseForRepoAsync(
-                LauncherRepoOwner, 
-                LauncherRepoName, 
-                assetFilter: ".exe", 
+            var result = await _gitHubService.CheckLatestReleaseForRepoAsync(
+                LauncherRepoOwner,
+                LauncherRepoName,
+                assetFilter: ".exe",
                 logCallback: msg => AddLog(msg));
 
-            if (release != null)
+            if (result.Status == ReleaseCheckStatus.Success && result.Release != null)
             {
-                LauncherLatestRelease = release;
-
-                Version.TryParse(CurrentLauncherVersion, out var localVer);
-                localVer ??= new Version(3, 0, 0);
-
-                if (release.Version > localVer)
+                LauncherLatestRelease = result.Release;
+                int? cmp = ModVersionHelper.Compare(result.Release.VersionString, CurrentLauncherVersion);
+                if (cmp.HasValue && cmp.Value > 0)
                 {
                     IsLauncherUpdateAvailable = true;
-                    AddLog($"Dostępna nowa wersja menedżera: v{CurrentLauncherVersion} -> {release.VersionString}!");
+                    AddLog($"Dostępna nowa wersja menedżera: v{CurrentLauncherVersion} -> {result.Release.VersionString}!");
                 }
                 else
                 {
@@ -1489,7 +1519,7 @@ public partial class MainViewModel : ObservableObject
         RefreshGamePath();
         UpdateInstalledVersionDisplay();
         AddLog("Przełączono kontekst na główną instalację gry.");
-        _ = CheckForUpdatesAsync();
+        EvaluateUpdateStatusLocally();
     }
 
     [RelayCommand]
@@ -1514,7 +1544,7 @@ public partial class MainViewModel : ObservableObject
 
         IsInstancesVisible = false;
         AddLog($"Przełączono kontekst pracy na instancję: {instance.Name} ({instance.Path})");
-        _ = CheckForUpdatesAsync();
+        EvaluateUpdateStatusLocally();
     }
 
     [RelayCommand]

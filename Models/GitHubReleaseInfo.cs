@@ -1,5 +1,22 @@
 namespace AmongUsModManager.Models;
 
+public enum ReleaseCheckStatus
+{
+    Success,
+    NetworkError,
+    NoAssetsFound,
+    UnsupportedArchiveFormat,
+    ApiError
+}
+
+public class ReleaseCheckResult
+{
+    public ReleaseCheckStatus Status { get; set; }
+    public GitHubReleaseInfo? Release { get; set; }
+    public string ErrorMessage { get; set; } = "";
+    public string? DetectedUnsupportedAsset { get; set; }
+}
+
 public class GitHubReleaseInfo
 {
     public string TagName { get; set; } = "";

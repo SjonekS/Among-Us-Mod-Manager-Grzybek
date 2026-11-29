@@ -38,26 +38,44 @@ public partial class GitHubReleaseService : IGitHubReleaseService
     [GeneratedRegex(@"href=""(/[^""]+/releases/download/[^""]+TouMira[^""]+\.zip)""", RegexOptions.IgnoreCase)]
     private static partial Regex HtmlAssetRegex();
 
-    public Task<GitHubReleaseInfo?> GetLatestTouMiraReleaseAsync(Action<string>? logCallback = null, CancellationToken ct = default)
+    private static readonly string[] UnsupportedArchiveExtensions = [".rar", ".7z", ".tar", ".gz", ".bz2", ".xz"];
+
+    public Task<ReleaseCheckResult> CheckLatestTouMiraReleaseAsync(Action<string>? logCallback = null, CancellationToken ct = default)
     {
-        return GetLatestReleaseForRepoAsync(RepoOwner, RepoName, ".zip", logCallback, ct);
+        return CheckLatestReleaseForRepoAsync(RepoOwner, RepoName, ".zip", logCallback, ct);
+    }
+
+    public async Task<GitHubReleaseInfo?> GetLatestTouMiraReleaseAsync(Action<string>? logCallback = null, CancellationToken ct = default)
+    {
+        var res = await CheckLatestTouMiraReleaseAsync(logCallback, ct);
+        return res.Release;
     }
 
     public async Task<GitHubReleaseInfo?> GetLatestReleaseForRepoAsync(string owner, string repo, string? assetFilter = null, Action<string>? logCallback = null, CancellationToken ct = default)
+    {
+        var res = await CheckLatestReleaseForRepoAsync(owner, repo, assetFilter, logCallback, ct);
+        return res.Release;
+    }
+
+    public async Task<ReleaseCheckResult> CheckLatestReleaseForRepoAsync(string owner, string repo, string? assetFilter = null, Action<string>? logCallback = null, CancellationToken ct = default)
     {
         var apiUrl = $"https://api.github.com/repos/{owner}/{repo}/releases/latest";
         var webUrl = $"https://github.com/{owner}/{repo}/releases/latest";
 
         logCallback?.Invoke($"Sprawdzanie API GitHub dla {owner}/{repo}...");
+        bool apiHttpReached = false;
+        int lastStatusCode = 0;
 
         // 1. Try GitHub REST API
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
-            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("AmongUsModManager", "3.0"));
+            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("AmongUsModManager", "3.2"));
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github.v3+json"));
 
             using var response = await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            apiHttpReached = true;
+            lastStatusCode = (int)response.StatusCode;
             logCallback?.Invoke($"Odpowiedź GitHub API ({owner}/{repo}): HTTP {(int)response.StatusCode} {response.StatusCode}");
 
             if (response.IsSuccessStatusCode)
@@ -76,17 +94,23 @@ public partial class GitHubReleaseService : IGitHubReleaseService
 
                 if (root.TryGetProperty("assets", out var assetsElem) && assetsElem.ValueKind == JsonValueKind.Array)
                 {
+                    var allAssets = new List<(string Name, string DownloadUrl, long Size)>();
                     var candidateAssets = new List<(string Name, string DownloadUrl, long Size)>();
+
                     foreach (var asset in assetsElem.EnumerateArray())
                     {
                         var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
                         var url = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "";
                         long size = asset.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : 0;
 
-                        bool matches = string.IsNullOrEmpty(assetFilter) || name.Contains(assetFilter, StringComparison.OrdinalIgnoreCase);
-                        if (matches && !string.IsNullOrEmpty(url))
+                        if (!string.IsNullOrEmpty(url))
                         {
-                            candidateAssets.Add((name, url, size));
+                            allAssets.Add((name, url, size));
+                            bool matches = string.IsNullOrEmpty(assetFilter) || name.Contains(assetFilter, StringComparison.OrdinalIgnoreCase);
+                            if (matches)
+                            {
+                                candidateAssets.Add((name, url, size));
+                            }
                         }
                     }
 
@@ -95,21 +119,47 @@ public partial class GitHubReleaseService : IGitHubReleaseService
                         var chosen = candidateAssets.First();
                         var ver = ParseSemanticVersion(tagName, chosen.Name);
                         string versionStr = ver.HasValue ? ver.Value.RawVersionString : tagName;
-                        Version versionObj = ver.HasValue ? ver.Value.Version : new Version(1, 0, 0);
+                        Version versionObj = ver.HasValue ? ver.Value.Version : new Version(0, 0, 0);
 
                         logCallback?.Invoke($"Wykryto wydanie {owner}/{repo}: {versionStr} ({chosen.Name})");
-                        return new GitHubReleaseInfo
+                        return new ReleaseCheckResult
                         {
-                            TagName = tagName,
-                            Version = versionObj,
-                            VersionString = versionStr,
-                            AssetName = chosen.Name,
-                            DownloadUrl = chosen.DownloadUrl,
-                            SizeBytes = chosen.Size,
-                            PublishedAt = publishedAt,
-                            ReleaseNotes = bodyText
+                            Status = ReleaseCheckStatus.Success,
+                            Release = new GitHubReleaseInfo
+                            {
+                                TagName = tagName,
+                                Version = versionObj,
+                                VersionString = versionStr,
+                                AssetName = chosen.Name,
+                                DownloadUrl = chosen.DownloadUrl,
+                                SizeBytes = chosen.Size,
+                                PublishedAt = publishedAt,
+                                ReleaseNotes = bodyText
+                            }
                         };
                     }
+
+                    if (allAssets.Count > 0)
+                    {
+                        var unsupported = allAssets.FirstOrDefault(a =>
+                            UnsupportedArchiveExtensions.Any(ext => a.Name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)));
+
+                        string badName = !string.IsNullOrEmpty(unsupported.Name) ? unsupported.Name : allAssets[0].Name;
+                        logCallback?.Invoke($"Wydanie {tagName} zawiera nieobsługiwany format pliku: {badName}");
+                        return new ReleaseCheckResult
+                        {
+                            Status = ReleaseCheckStatus.UnsupportedArchiveFormat,
+                            DetectedUnsupportedAsset = badName,
+                            ErrorMessage = $"Nieobsługiwany format pliku wydania ({badName}). Skontaktuj się z administratorem."
+                        };
+                    }
+
+                    logCallback?.Invoke($"Wydanie {tagName} nie zawiera żadnych plików do pobrania.");
+                    return new ReleaseCheckResult
+                    {
+                        Status = ReleaseCheckStatus.NoAssetsFound,
+                        ErrorMessage = "Najnowsze wydanie na GitHubie nie zawiera żadnych plików do pobrania."
+                    };
                 }
             }
         }
@@ -123,7 +173,7 @@ public partial class GitHubReleaseService : IGitHubReleaseService
         try
         {
             using var webRequest = new HttpRequestMessage(HttpMethod.Get, webUrl);
-            webRequest.Headers.UserAgent.Add(new ProductInfoHeaderValue("AmongUsModManager", "3.0"));
+            webRequest.Headers.UserAgent.Add(new ProductInfoHeaderValue("AmongUsModManager", "3.2"));
 
             using var webResponse = await HttpClient.SendAsync(webRequest, HttpCompletionOption.ResponseHeadersRead, ct);
             var finalUri = webResponse.RequestMessage?.RequestUri?.ToString() ?? "";
@@ -134,30 +184,54 @@ public partial class GitHubReleaseService : IGitHubReleaseService
                 var tagName = Uri.UnescapeDataString(tagMatch.Groups[1].Value);
                 var html = await webResponse.Content.ReadAsStringAsync(ct);
 
-                // Generic asset match for href="/owner/repo/releases/download/.../file"
                 var pattern = $@"href=""(/{Regex.Escape(owner)}/{Regex.Escape(repo)}/releases/download/[^""]+)""";
-                var match = Regex.Match(html, pattern, RegexOptions.IgnoreCase);
-                if (match.Success)
+                var matches = Regex.Matches(html, pattern, RegexOptions.IgnoreCase);
+                var allLinks = matches.Select(m => m.Groups[1].Value).ToList();
+
+                var matchingLink = allLinks.FirstOrDefault(l =>
+                    string.IsNullOrEmpty(assetFilter) || Path.GetFileName(l).Contains(assetFilter, StringComparison.OrdinalIgnoreCase));
+
+                if (!string.IsNullOrEmpty(matchingLink))
                 {
-                    var relUrl = match.Groups[1].Value;
-                    var fullDownloadUrl = "https://github.com" + relUrl;
-                    var assetName = Path.GetFileName(relUrl);
+                    var fullDownloadUrl = "https://github.com" + matchingLink;
+                    var assetName = Path.GetFileName(matchingLink);
 
                     var ver = ParseSemanticVersion(tagName, assetName);
                     string versionStr = ver.HasValue ? ver.Value.RawVersionString : tagName;
-                    Version versionObj = ver.HasValue ? ver.Value.Version : new Version(1, 0, 0);
+                    Version versionObj = ver.HasValue ? ver.Value.Version : new Version(0, 0, 0);
 
-                    return new GitHubReleaseInfo
+                    return new ReleaseCheckResult
                     {
-                        TagName = tagName,
-                        Version = versionObj,
-                        VersionString = versionStr,
-                        AssetName = assetName,
-                        DownloadUrl = fullDownloadUrl,
-                        SizeBytes = 0,
-                        PublishedAt = DateTimeOffset.Now
+                        Status = ReleaseCheckStatus.Success,
+                        Release = new GitHubReleaseInfo
+                        {
+                            TagName = tagName,
+                            Version = versionObj,
+                            VersionString = versionStr,
+                            AssetName = assetName,
+                            DownloadUrl = fullDownloadUrl,
+                            SizeBytes = 0,
+                            PublishedAt = DateTimeOffset.Now
+                        }
                     };
                 }
+
+                if (allLinks.Count > 0)
+                {
+                    var firstAsset = Path.GetFileName(allLinks[0]);
+                    return new ReleaseCheckResult
+                    {
+                        Status = ReleaseCheckStatus.UnsupportedArchiveFormat,
+                        DetectedUnsupportedAsset = firstAsset,
+                        ErrorMessage = $"Nieobsługiwany format pliku wydania ({firstAsset}). Skontaktuj się z administratorem."
+                    };
+                }
+
+                return new ReleaseCheckResult
+                {
+                    Status = ReleaseCheckStatus.NoAssetsFound,
+                    ErrorMessage = "Najnowsze wydanie na GitHubie nie zawiera żadnych plików do pobrania."
+                };
             }
         }
         catch (Exception ex)
@@ -165,7 +239,20 @@ public partial class GitHubReleaseService : IGitHubReleaseService
             logCallback?.Invoke($"Błąd metody fallback web ({owner}/{repo}): {ex.Message}");
         }
 
-        return null;
+        if (apiHttpReached)
+        {
+            return new ReleaseCheckResult
+            {
+                Status = ReleaseCheckStatus.ApiError,
+                ErrorMessage = $"Serwer GitHub zwrócił błąd (HTTP {lastStatusCode}). Spróbuj ponownie później."
+            };
+        }
+
+        return new ReleaseCheckResult
+        {
+            Status = ReleaseCheckStatus.NetworkError,
+            ErrorMessage = "Błąd połączenia z serwerem GitHub. Sprawdź połączenie z internetem."
+        };
     }
 
     public async Task<List<GitHubReleaseInfo>> GetReleasesListForRepoAsync(string owner, string repo, string? assetFilter = null, Action<string>? logCallback = null, CancellationToken ct = default)
@@ -362,67 +449,17 @@ public partial class GitHubReleaseService : IGitHubReleaseService
 
     private static (Version Version, string RawVersionString)? ParseSemanticVersion(string tagName, string assetName)
     {
-        var match = VersionRegex().Match(tagName);
-        if (!match.Success)
+        if (Helpers.ModVersionHelper.TryParse(tagName, out var parsed) && parsed != null)
         {
-            match = VersionRegex().Match(assetName);
+            return (parsed.ToSystemVersion(), parsed.NormalizedString);
         }
 
-        if (!match.Success) return null;
-
-        int major = int.Parse(match.Groups["major"].Value);
-        int minor = int.Parse(match.Groups["minor"].Value);
-        int patch = int.Parse(match.Groups["patch"].Value);
-
-        int buildVal = 0;
-        bool hasBuild = match.Groups["build"].Success && int.TryParse(match.Groups["build"].Value, out buildVal);
-        bool hasLetter = match.Groups["letter"].Success && !string.IsNullOrEmpty(match.Groups["letter"].Value);
-
-        int letterVal = 0;
-        string letterStr = "";
-        if (hasLetter)
+        if (Helpers.ModVersionHelper.TryParse(assetName, out parsed) && parsed != null)
         {
-            letterStr = match.Groups["letter"].Value.ToLowerInvariant();
-            letterVal = letterStr[0] - 'a' + 1;
+            return (parsed.ToSystemVersion(), parsed.NormalizedString);
         }
 
-        int finalBuild = 0;
-        if (hasBuild && hasLetter)
-        {
-            finalBuild = (buildVal * 100) + letterVal;
-        }
-        else if (hasBuild)
-        {
-            finalBuild = buildVal;
-        }
-        else if (hasLetter)
-        {
-            finalBuild = letterVal;
-        }
-
-        Version version = finalBuild > 0 
-            ? new Version(major, minor, patch, finalBuild)
-            : new Version(major, minor, patch);
-
-        string rawVersion;
-        if (hasBuild && hasLetter)
-        {
-            rawVersion = $"v{major}.{minor}.{patch}.{buildVal}{letterStr}";
-        }
-        else if (hasBuild)
-        {
-            rawVersion = $"v{major}.{minor}.{patch}.{buildVal}";
-        }
-        else if (hasLetter)
-        {
-            rawVersion = $"v{major}.{minor}.{patch}{letterStr}";
-        }
-        else
-        {
-            rawVersion = $"v{major}.{minor}.{patch}";
-        }
-
-        return (version, rawVersion);
+        return null;
     }
 
     public async Task<string> DownloadAssetAsync(

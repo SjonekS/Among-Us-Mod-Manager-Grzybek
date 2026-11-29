@@ -34,6 +34,29 @@ public static partial class ModPackageParser
         var fileName = Path.GetFileName(zipFilePath);
         var fi = new FileInfo(zipFilePath);
 
+        if (!fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            return new PackageParseResult(
+                false,
+                $"Nieobsługiwany format pliku wydania ('{fileName}'). Obsługiwane są wyłącznie pliki .zip. Skontaktuj się z administratorem.");
+        }
+
+        // Weryfikacja sygnatury ZIP (PK) przed próbą otwarcia archiwum
+        try
+        {
+            using var fs = File.OpenRead(zipFilePath);
+            if (fs.Length < 4 || fs.ReadByte() != 0x50 || fs.ReadByte() != 0x4B)
+            {
+                return new PackageParseResult(
+                    false,
+                    $"Plik '{fileName}' nie jest poprawnym archiwum ZIP (nieprawidłowy nagłówek pliku).");
+            }
+        }
+        catch (Exception ex)
+        {
+            return new PackageParseResult(false, $"Nie można odczytać pliku '{fileName}':\n{ex.Message}");
+        }
+
         List<string> normalizedEntries;
         try
         {
@@ -70,27 +93,22 @@ public static partial class ModPackageParser
         }
 
         // 2. Extract version info (prioritize filename, then payload root folder name)
-        var versionMatch = VersionPattern().Match(fileName);
-        if (!versionMatch.Success && !string.IsNullOrEmpty(payloadRoot))
+        ParsedModVersion? parsedVersion = null;
+        if (!ModVersionHelper.TryParse(fileName, out parsedVersion) && !string.IsNullOrEmpty(payloadRoot))
         {
-            versionMatch = VersionPattern().Match(payloadRoot);
+            ModVersionHelper.TryParse(payloadRoot, out parsedVersion);
         }
 
-        if (!versionMatch.Success)
+        if (parsedVersion == null)
         {
-            // Scan entry paths as fallback
             foreach (var entry in normalizedEntries)
             {
-                var m = VersionPattern().Match(entry);
-                if (m.Success)
-                {
-                    versionMatch = m;
+                if (ModVersionHelper.TryParse(entry, out parsedVersion))
                     break;
-                }
             }
         }
 
-        if (!versionMatch.Success)
+        if (parsedVersion == null)
         {
             return new PackageParseResult(
                 false,
@@ -98,57 +116,8 @@ public static partial class ModPackageParser
                 $"Plik: {fileName}");
         }
 
-        int major = int.Parse(versionMatch.Groups["major"].Value);
-        int minor = int.Parse(versionMatch.Groups["minor"].Value);
-        int patch = int.Parse(versionMatch.Groups["patch"].Value);
-
-        int buildVal = 0;
-        bool hasBuild = versionMatch.Groups["build"].Success && int.TryParse(versionMatch.Groups["build"].Value, out buildVal);
-        bool hasLetter = versionMatch.Groups["letter"].Success && !string.IsNullOrEmpty(versionMatch.Groups["letter"].Value);
-
-        int letterVal = 0;
-        string letterStr = "";
-        if (hasLetter)
-        {
-            letterStr = versionMatch.Groups["letter"].Value.ToLowerInvariant();
-            letterVal = letterStr[0] - 'a' + 1;
-        }
-
-        int finalBuild = 0;
-        if (hasBuild && hasLetter)
-        {
-            finalBuild = (buildVal * 100) + letterVal;
-        }
-        else if (hasBuild)
-        {
-            finalBuild = buildVal;
-        }
-        else if (hasLetter)
-        {
-            finalBuild = letterVal;
-        }
-
-        Version version = finalBuild > 0 
-            ? new Version(major, minor, patch, finalBuild)
-            : new Version(major, minor, patch);
-
-        string rawVersion;
-        if (hasBuild && hasLetter)
-        {
-            rawVersion = $"v{major}.{minor}.{patch}.{buildVal}{letterStr}";
-        }
-        else if (hasBuild)
-        {
-            rawVersion = $"v{major}.{minor}.{patch}.{buildVal}";
-        }
-        else if (hasLetter)
-        {
-            rawVersion = $"v{major}.{minor}.{patch}{letterStr}";
-        }
-        else
-        {
-            rawVersion = $"v{major}.{minor}.{patch}";
-        }
+        Version version = parsedVersion.ToSystemVersion();
+        string rawVersion = parsedVersion.NormalizedString;
 
         // Architecture detection (default x86)
         var archMatch = ArchPattern().Match(fileName);
