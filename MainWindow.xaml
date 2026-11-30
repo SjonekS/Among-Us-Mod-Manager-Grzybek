@@ -8,7 +8,7 @@
         xmlns:helpers="clr-namespace:AmongUsModManager.Helpers"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=viewmodels:MainViewModel}"
-        Title="Among Us Mod Manager v3.0 TEST" 
+        Title="Among Us Mod Manager v3.4" 
         Height="780" Width="1020"
         MinHeight="680" MinWidth="860"
         WindowStartupLocation="CenterScreen"
@@ -329,7 +329,7 @@
                 <TextBlock Text="🛸" FontSize="20" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <TextBlock Text="Among Us Mod Manager" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <Border Background="{DynamicResource HeaderBadgeBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
-                    <TextBlock Text="v3.0" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource HeaderBadgeFg}" />
+                    <TextBlock Text="v3.4" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource HeaderBadgeFg}" />
                 </Border>
             </StackPanel>
 
@@ -885,101 +885,192 @@
                             <TextBlock Text="Każda instancja to niezależna kopia gry i modów. Możesz uruchamiać i modyfikować każdą z nich osobno bez dotykania Steama." FontSize="12" Foreground="{DynamicResource SubTextColor}" TextWrapping="Wrap" Margin="0,3,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="2" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="⊞" Command="{Binding SetInstancesViewModeCommand}" CommandParameter="Tile" Padding="9,6" FontSize="13" ToolTip="Widok kafelkowy">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsInstancesTileView}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource AccentColor}" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="☰" Command="{Binding SetInstancesViewModeCommand}" CommandParameter="List" Padding="9,6" FontSize="13" ToolTip="Widok listy">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsInstancesListView}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource AccentColor}" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
                             <Button Content="Odśwież listę" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Command="{Binding RefreshInstancesCommand}" />
                             <Button x:Name="BtnCreateInstance" Content="+ Utwórz instancję" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ShowCreateInstanceDialogCommand}" />
                         </StackPanel>
                     </Grid>
 
-                    <!-- Responsywna Siatka Instancji (WrapPanel - automatyczne kolumny na pełnym ekranie) -->
+                    <!-- Responsywna Siatka / Lista Instancji -->
                     <ScrollViewer x:Name="InstancesListArea" Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Instances}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,16,16" Width="380" MinHeight="190">
-                                        <Grid>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="*" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
+                        <Grid>
+                            <!-- Widok Kafelkowy Instancji -->
+                            <ItemsControl ItemsSource="{Binding Instances}" Visibility="{Binding IsInstancesTileView, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,16,16" Width="380" MinHeight="190">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
 
-                                            <!-- Nagłówek kafelka kapsuły z plakietkami wersji -->
-                                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                                <!-- Nagłówek kafelka kapsuły z plakietkami wersji (odporny na długie nazwy) -->
+                                                <Grid Grid.Row="0" Margin="0,0,0,10">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid Grid.Column="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0" Width="8" Height="8" CornerRadius="4" Background="{DynamicResource SuccessColor}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                    </Grid>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                        <!-- Badge Wersji Gry Among Us -->
+                                                        <Border Background="#1E293B" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,4,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding DisplayGameVersion}" FontSize="10" Foreground="#93C5FD" FontWeight="SemiBold" />
+                                                        </Border>
+                                                        <!-- Badge Wersji Modyfikacji -->
+                                                        <Border Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding DisplayVersion}" FontSize="10" Foreground="#6EE7B7" FontWeight="SemiBold" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <!-- Szczegóły ścieżki i statusu kapsuły -->
+                                                <StackPanel Grid.Row="1" Margin="0,0,0,12">
+                                                    <TextBlock Text="{Binding Path}" FontSize="11" Foreground="{DynamicResource SubTextColor}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" ToolTip="{Binding Path}" />
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="#CBD5E1" FontStyle="Italic" Margin="0,0,0,4" />
+                                                    <TextBlock Text="{Binding CreatedAt, StringFormat='Utworzono: {0:yyyy-MM-dd HH:mm}'}" FontSize="10" Foreground="{DynamicResource SubTextColor}" />
+                                                </StackPanel>
+
+                                                <!-- Niezależne Przyciski Akcji Bezpośrednio na Kapsule -->
+                                                <Grid Grid.Row="2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <Button Grid.Column="0" Content="🚀 Uruchom" Style="{StaticResource PrimaryButtonStyle}" Padding="10,6" FontSize="11" Margin="0,0,4,0"
+                                                            Command="{Binding DataContext.LaunchInstanceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            ToolTip="Uruchom grę bezpośrednio z tej niezależnej kapsuły" />
+
+                                                    <Button Grid.Column="1" Content="⚡ Aktualizuj mod" Style="{StaticResource SecondaryButtonStyle}" Padding="8,6" FontSize="11" Margin="0,0,4,0"
+                                                            Command="{Binding DataContext.UpdateInstanceModCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            ToolTip="Pobierz i zainstaluj najnowszą wersję TouMira do tej kapsuły" />
+
+                                                    <Button Grid.Column="2" Content="📦 ZIP..." Style="{StaticResource SecondaryButtonStyle}" Padding="8,6" FontSize="11" Margin="0,0,4,0"
+                                                            Command="{Binding DataContext.InstallZipToInstanceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            ToolTip="Zainstaluj plik ZIP z dysku bezpośrednio do tej kapsuły" />
+
+                                                    <Button Grid.Column="3" Content="📁" Style="{StaticResource SecondaryButtonStyle}" Padding="8,6" FontSize="11" Margin="0,0,4,0"
+                                                            Command="{Binding DataContext.OpenInstanceFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" ToolTip="Otwórz folder tej kapsuły w Eksploratorze" />
+
+                                                    <Button Grid.Column="4" Content="🗑" Background="#3F1717" Foreground="#FCA5A5" Padding="8,6" FontSize="11"
+                                                            Command="{Binding DataContext.DeleteInstanceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" ToolTip="Bezpiecznie usuń tę kapsułę" />
+                                                </Grid>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- Widok Listy Instancji -->
+                            <ItemsControl ItemsSource="{Binding Instances}" Visibility="{Binding IsInstancesListView, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,4,8">
+                                            <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource SuccessColor}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                                    <!-- Badge Wersji Gry Among Us -->
-                                                    <Border Background="#1E293B" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,4,0" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding DisplayGameVersion}" FontSize="10" Foreground="#93C5FD" FontWeight="SemiBold" />
-                                                    </Border>
-                                                    <!-- Badge Wersji Modyfikacji -->
-                                                    <Border Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding DisplayVersion}" FontSize="10" Foreground="#6EE7B7" FontWeight="SemiBold" />
-                                                    </Border>
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <!-- Szczegóły ścieżki i statusu kapsuły -->
-                                            <StackPanel Grid.Row="1" Margin="0,0,0,12">
-                                                <TextBlock Text="{Binding Path}" FontSize="11" Foreground="{DynamicResource SubTextColor}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" ToolTip="{Binding Path}" />
-                                                <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="#CBD5E1" FontStyle="Italic" Margin="0,0,0,4" />
-                                                <TextBlock Text="{Binding CreatedAt, StringFormat='Utworzono: {0:yyyy-MM-dd HH:mm}'}" FontSize="10" Foreground="{DynamicResource SubTextColor}" />
-                                            </StackPanel>
-
-                                            <!-- Niezależne Przyciski Akcji Bezpośrednio na Kapsule -->
-                                            <Grid Grid.Row="2">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
 
-                                                <!-- Uruchom kapsułę natychmiast -->
-                                                <Button Grid.Column="0" Content="🚀 Uruchom" Style="{StaticResource PrimaryButtonStyle}" Padding="10,6" FontSize="11" Margin="0,0,4,0"
-                                                        Command="{Binding DataContext.LaunchInstanceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip="Uruchom grę bezpośrednio z tej niezależnej kapsuły" />
+                                                <!-- Nazwa + ścieżka -->
+                                                <Grid Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" Width="8" Height="8" CornerRadius="4" Background="{DynamicResource SuccessColor}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                        <TextBlock Text="{Binding Path}" FontSize="11" Foreground="{DynamicResource SubTextColor}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                                                    </StackPanel>
+                                                </Grid>
 
-                                                <!-- Zaktualizuj mod w kapsule -->
-                                                <Button Grid.Column="1" Content="⚡ Aktualizuj mod" Style="{StaticResource SecondaryButtonStyle}" Padding="8,6" FontSize="11" Margin="0,0,4,0"
-                                                        Command="{Binding DataContext.UpdateInstanceModCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip="Pobierz i zainstaluj najnowszą wersję TouMira do tej kapsuły" />
+                                                <!-- Plakietki wersji -->
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                                                    <Border Background="#1E293B" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="4" Padding="7,2" Margin="0,0,6,0">
+                                                        <TextBlock Text="{Binding DisplayGameVersion}" FontSize="10.5" Foreground="#93C5FD" FontWeight="SemiBold" />
+                                                    </Border>
+                                                    <Border Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="4" Padding="7,2">
+                                                        <TextBlock Text="{Binding DisplayVersion}" FontSize="10.5" Foreground="#6EE7B7" FontWeight="SemiBold" />
+                                                    </Border>
+                                                </StackPanel>
 
-                                                <!-- Zainstaluj ZIP w kapsule -->
-                                                <Button Grid.Column="2" Content="📦 ZIP..." Style="{StaticResource SecondaryButtonStyle}" Padding="8,6" FontSize="11" Margin="0,0,4,0"
-                                                        Command="{Binding DataContext.InstallZipToInstanceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip="Zainstaluj plik ZIP z dysku bezpośrednio do tej kapsuły" />
-
-                                                <!-- Otwórz folder -->
-                                                <Button Grid.Column="3" Content="📁" Style="{StaticResource SecondaryButtonStyle}" Padding="8,6" FontSize="11" Margin="0,0,4,0"
-                                                        Command="{Binding DataContext.OpenInstanceFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}" ToolTip="Otwórz folder tej kapsuły w Eksploratorze" />
-
-                                                <!-- Usuń -->
-                                                <Button Grid.Column="4" Content="🗑" Background="#3F1717" Foreground="#FCA5A5" Padding="8,6" FontSize="11"
-                                                        Command="{Binding DataContext.DeleteInstanceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}" ToolTip="Bezpiecznie usuń tę kapsułę" />
+                                                <!-- Przyciski -->
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="🚀 Uruchom" Style="{StaticResource PrimaryButtonStyle}" Padding="10,6" FontSize="11" Margin="0,0,4,0"
+                                                            Command="{Binding DataContext.LaunchInstanceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" ToolTip="Uruchom grę bezpośrednio z tej kapsuły" />
+                                                    <Button Content="⚡ Aktualizuj" Style="{StaticResource SecondaryButtonStyle}" Padding="8,6" FontSize="11" Margin="0,0,4,0"
+                                                            Command="{Binding DataContext.UpdateInstanceModCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" ToolTip="Aktualizuj TouMira" />
+                                                    <Button Content="📦 ZIP" Style="{StaticResource SecondaryButtonStyle}" Padding="8,6" FontSize="11" Margin="0,0,4,0"
+                                                            Command="{Binding DataContext.InstallZipToInstanceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" ToolTip="Zainstaluj ZIP" />
+                                                    <Button Content="📁" Style="{StaticResource SecondaryButtonStyle}" Padding="8,6" FontSize="11" Margin="0,0,4,0"
+                                                            Command="{Binding DataContext.OpenInstanceFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" ToolTip="Otwórz folder" />
+                                                    <Button Content="🗑" Background="#3F1717" Foreground="#FCA5A5" Padding="8,6" FontSize="11"
+                                                            Command="{Binding DataContext.DeleteInstanceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" ToolTip="Usuń kapsułę" />
+                                                </StackPanel>
                                             </Grid>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
                     </ScrollViewer>
                 </Grid>
             </Border>
@@ -1071,19 +1162,51 @@
                             </Grid>
                         </Border>
 
-                        <!-- Filtry statusu -->
+                        <!-- Filtry statusu + Przełącznik widoku -->
                         <StackPanel x:Name="StackModFilterButtons" Grid.Column="3" Orientation="Horizontal">
                             <Button Content="Wszystkie" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Command="{Binding SetFilterCommand}" CommandParameter="All" Padding="12,6" FontSize="12" />
                             <Button Content="Zainstalowane" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Command="{Binding SetFilterCommand}" CommandParameter="Installed" Padding="12,6" FontSize="12" />
-                            <Button Content="Dostępne" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding SetFilterCommand}" CommandParameter="NotInstalled" Padding="12,6" FontSize="12" />
+                            <Button Content="Dostępne" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Command="{Binding SetFilterCommand}" CommandParameter="NotInstalled" Padding="12,6" FontSize="12" />
+                            <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="2">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="⊞" Command="{Binding SetViewModeCommand}" CommandParameter="Tile" Padding="8,5" FontSize="12" ToolTip="Widok kafelkowy">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsTileView}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource AccentColor}" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="☰" Command="{Binding SetViewModeCommand}" CommandParameter="List" Padding="8,5" FontSize="12" ToolTip="Widok listy">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsListView}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource AccentColor}" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Grid>
 
-                    <!-- Siatka Kart Modów (2 Równe Kolumny) -->
+                    <!-- Siatka / Lista Modów -->
                     <Grid x:Name="ModGridArea" Grid.Row="2">
                         <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12">
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <ItemsControl ItemsSource="{Binding PagedMods}">
+                                <Grid>
+                                    <!-- Widok Kafelkowy Modów -->
+                                    <ItemsControl ItemsSource="{Binding PagedMods}" Visibility="{Binding IsTileView, Converter={StaticResource BoolToVis}}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <UniformGrid Columns="2" />
@@ -1287,6 +1410,165 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+
+                                    <!-- Widok Listy Modów -->
+                                    <ItemsControl ItemsSource="{Binding PagedMods}" Visibility="{Binding IsListView, Converter={StaticResource BoolToVis}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#111826" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,4,6" Cursor="Hand">
+                                                    <Border.InputBindings>
+                                                        <MouseBinding MouseAction="LeftClick"
+                                                                      Command="{Binding DataContext.ModBrowser.SelectModCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                      CommandParameter="{Binding}" />
+                                                    </Border.InputBindings>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <!-- Ikona -->
+                                                        <Border Grid.Column="0" Width="34" Height="34" CornerRadius="7" Background="{DynamicResource CardBorder}" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                            <Grid>
+                                                                <TextBlock Text="📦" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                <Border CornerRadius="7">
+                                                                    <Border.Background>
+                                                                        <ImageBrush ImageSource="{Binding DisplayIcon}" Stretch="UniformToFill" />
+                                                                    </Border.Background>
+                                                                </Border>
+                                                            </Grid>
+                                                        </Border>
+
+                                                        <!-- Nazwa + kategoria/autor -->
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                                <Border Background="{DynamicResource HeaderBadgeBg}" CornerRadius="3" Padding="5,1" Margin="0,0,6,0">
+                                                                    <TextBlock Text="{Binding Category}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource HeaderBadgeFg}" />
+                                                                </Border>
+                                                                <TextBlock Text="{Binding Author, StringFormat='by {0}'}" FontSize="11.5" Foreground="{DynamicResource SubTextColor}" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+
+                                                        <!-- Status + wersja -->
+                                                        <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                            <Border CornerRadius="4" Padding="7,2" HorizontalAlignment="Right" ToolTip="{Binding DetectionNote}">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="#1E293B" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="Installed">
+                                                                                <Setter Property="Background" Value="#143A2A" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="InstalledUnknownVersion">
+                                                                                <Setter Property="Background" Value="#172E47" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="PartiallyDetected">
+                                                                                <Setter Property="Background" Value="#452B14" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="MissingCoreDependency">
+                                                                                <Setter Property="Background" Value="#452B14" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock FontSize="10.5" FontWeight="Bold">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Text" Value="Dostępny" />
+                                                                            <Setter Property="Foreground" Value="#94A3B8" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding Status}" Value="Installed">
+                                                                                    <Setter Property="Text" Value="Zainstalowany" />
+                                                                                    <Setter Property="Foreground" Value="#34D399" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding Status}" Value="InstalledUnknownVersion">
+                                                                                    <Setter Property="Text" Value="Wersja nieznana" />
+                                                                                    <Setter Property="Foreground" Value="#38BDF8" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding Status}" Value="PartiallyDetected">
+                                                                                    <Setter Property="Text" Value="Wykryto częściowo" />
+                                                                                    <Setter Property="Foreground" Value="#FBBF24" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding Status}" Value="MissingCoreDependency">
+                                                                                    <Setter Property="Text" Value="Wymaga TouMira" />
+                                                                                    <Setter Property="Foreground" Value="#FBBF24" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding InstalledVersion}" FontSize="10" FontWeight="SemiBold" Foreground="#6EE7B7" HorizontalAlignment="Right" Margin="0,2,2,0">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="Installed">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </StackPanel>
+
+                                                        <!-- Przyciski akcji -->
+                                                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Button Content="ℹ" Style="{StaticResource SecondaryButtonStyle}" Padding="9,5" FontSize="12" Margin="0,0,4,0"
+                                                                    Command="{Binding DataContext.ModBrowser.SelectModCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" ToolTip="Szczegóły moda i Changelog" />
+                                                            <Button Content="🗑" Margin="0,0,4,0" Padding="8,5" FontSize="12"
+                                                                    Command="{Binding DataContext.ModBrowser.UninstallModCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" Foreground="#FCA5A5" Background="#3A1C1C" ToolTip="Odinstaluj ten mod">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="Installed">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="InstalledUnknownVersion">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="PartiallyDetected">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Padding="12,5" FontSize="11.5"
+                                                                    Command="{Binding DataContext.ModBrowser.InstallModCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    IsEnabled="{Binding DataContext.ModBrowser.IsNotBusy, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+                                                                        <Setter Property="Content" Value="⬇ Pobierz" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="Installed">
+                                                                                <Setter Property="Content" Value="✓ Gotowy" />
+                                                                                <Setter Property="Background" Value="#1E3B2F" />
+                                                                                <Setter Property="IsEnabled" Value="False" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Status}" Value="MissingCoreDependency">
+                                                                                <Setter Property="Content" Value="Brak TouMira" />
+                                                                                <Setter Property="Background" Value="#3D3019" />
+                                                                                <Setter Property="IsEnabled" Value="False" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
                             </ScrollViewer>
                         </Border>
                     </Grid>
@@ -1682,7 +1964,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Dostępne wydania na GitHubie:" FontSize="11" Foreground="{DynamicResource SubTextColor}" Margin="0,0,0,6" />
                                         <TextBlock Text="⏳ Pobieranie listy wydań..." FontSize="11" Foreground="{DynamicResource AccentColor}" Margin="0,0,0,4" Visibility="{Binding ModBrowser.IsLoadingReleases, Converter={StaticResource BoolToVis}}" />
-                                        <ComboBox ItemsSource="{Binding ModBrowser.AvailableReleases}" SelectedItem="{Binding ModBrowser.SelectedRelease}" Height="34" VerticalContentAlignment="Center" Margin="0,0,0,6">
+                                        <ComboBox ItemsSource="{Binding ModBrowser.AvailableReleases}" SelectedItem="{Binding ModBrowser.SelectedRelease}" Style="{StaticResource DarkComboBoxStyle}" Height="34" VerticalContentAlignment="Center" Margin="0,0,0,6">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <StackPanel Orientation="Horizontal">
@@ -1852,5 +2134,10 @@
         <!-- 5. INTERAKTYWNY SAMOUCZEK SPOTLIGHT (PEŁNE OKNO)          -->
         <!-- ======================================================== -->
         <controls:SpotlightOverlay x:Name="TutorialSpotlight" Panel.ZIndex="400" />
+
+        <!-- ======================================================== -->
+        <!-- 6. WŁASNE OKNO KOMUNIKATÓW (CUSTOM MESSAGE DIALOG)       -->
+        <!-- ======================================================== -->
+        <controls:CustomMessageDialog x:Name="AppMessageDialog" Panel.ZIndex="450" />
     </Grid>
 </Window>
