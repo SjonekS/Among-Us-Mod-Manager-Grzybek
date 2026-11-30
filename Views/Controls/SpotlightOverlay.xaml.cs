@@ -138,6 +138,8 @@ public partial class SpotlightOverlay : UserControl
         _currentStepNumber = stepNumber;
         _totalSteps = totalSteps;
 
+        bool tabChanged = step.TargetTabIndex.HasValue && step.TargetTabIndex != previousTab;
+
         if (wasCollapsed)
         {
             Opacity = 0;
@@ -148,18 +150,49 @@ public partial class SpotlightOverlay : UserControl
             };
             BeginAnimation(OpacityProperty, fadeIn);
         }
-
-        // Gdy zmienia się zakładka, zaczekaj na zakończenie animacji wejścia zakładki (180 ms)
-        int delayMs = (step.TargetTabIndex.HasValue && step.TargetTabIndex != previousTab) ? 220 : 35;
-
-        Dispatcher.InvokeAsync(async () =>
+        else if (tabChanged)
         {
-            await Task.Delay(delayMs);
-            if (_currentStep == step && Visibility == Visibility.Visible)
+            // Płynnie ukryj dymek i starą ramkę podczas animacji przełączania zakładki
+            CalloutCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(80)));
+            HighlightCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(80)));
+            LeaderLine.Visibility = Visibility.Collapsed;
+            AnchorDot.Visibility = Visibility.Collapsed;
+        }
+
+        // Gdy zmienia się zakładka, zaczekaj na zakończenie jej animacji wejścia (180 ms)
+        if (tabChanged && !wasCollapsed)
+        {
+            _ = Dispatcher.InvokeAsync(async () =>
             {
-                RefreshSpotlightLayout(animateCallout: true);
-            }
-        }, DispatcherPriority.Loaded);
+                await Task.Delay(200);
+                if (_currentStep == step && Visibility == Visibility.Visible)
+                {
+                    HighlightCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(140)));
+                    RefreshSpotlightLayout(animateCallout: true);
+                }
+            }, DispatcherPriority.Loaded);
+        }
+        else if (wasCollapsed && tabChanged)
+        {
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(200);
+                if (_currentStep == step && Visibility == Visibility.Visible)
+                {
+                    RefreshSpotlightLayout(animateCallout: true);
+                }
+            }, DispatcherPriority.Loaded);
+        }
+        else
+        {
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (_currentStep == step && Visibility == Visibility.Visible)
+                {
+                    RefreshSpotlightLayout(animateCallout: true);
+                }
+            }, DispatcherPriority.Render);
+        }
     }
 
     private void OnTutorialEnded(TutorialDefinition tutorial, bool completed)
@@ -397,6 +430,9 @@ public partial class SpotlightOverlay : UserControl
             (bestX, bestY) = ComputeCandidatePosition(groupRect, cardW, cardH, margin, edgeMargin, chosen);
         }
 
+        bestX = Math.Round(bestX);
+        bestY = Math.Round(bestY);
+
         Canvas.SetLeft(CalloutCard, bestX);
         Canvas.SetTop(CalloutCard, bestY);
 
@@ -490,8 +526,8 @@ public partial class SpotlightOverlay : UserControl
         double cardW = CalloutCard.DesiredSize.Width > 0 ? CalloutCard.DesiredSize.Width : 370;
         double cardH = CalloutCard.DesiredSize.Height > 0 ? CalloutCard.DesiredSize.Height : 230;
 
-        Canvas.SetLeft(CalloutCard, Math.Max(16, (ActualWidth - cardW) / 2));
-        Canvas.SetTop(CalloutCard, Math.Max(16, (ActualHeight - cardH) / 2));
+        Canvas.SetLeft(CalloutCard, Math.Round(Math.Max(16, (ActualWidth - cardW) / 2)));
+        Canvas.SetTop(CalloutCard, Math.Round(Math.Max(16, (ActualHeight - cardH) / 2)));
     }
 
     private void SafeAbort()

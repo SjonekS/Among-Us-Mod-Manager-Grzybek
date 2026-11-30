@@ -1776,38 +1776,11 @@
                                       Style="{StaticResource DarkComboBoxStyle}"
                                       FontSize="13" 
                                       Margin="0,0,0,20">
-                                <ComboBox.ItemContainerStyle>
-                                    <Style TargetType="ComboBoxItem">
-                                        <Setter Property="Background" Value="Transparent" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="Padding" Value="10,8" />
-                                        <Setter Property="Cursor" Value="Hand" />
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="ComboBoxItem">
-                                                    <Border x:Name="ItemBorder" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4">
-                                                        <ContentPresenter />
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="ItemBorder" Property="Background" Value="#334155" />
-                                                        </Trigger>
-                                                        <Trigger Property="IsSelected" Value="True">
-                                                            <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource AccentColor}" />
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </ComboBox.ItemContainerStyle>
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
-                                            <Border Width="12" Height="12" CornerRadius="6" Background="{Binding AccentHex}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
-                                            <TextBlock Text=" — " Foreground="{DynamicResource SubTextColor}" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource SubTextColor}" VerticalAlignment="Center" />
+                                            <Border Width="13" Height="13" CornerRadius="7" Background="{Binding AccentHex}" BorderBrush="#88FFFFFF" BorderThickness="1" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>

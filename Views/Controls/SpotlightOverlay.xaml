@@ -57,22 +57,26 @@
             </Ellipse>
 
             <!-- Interaktywny dymek instruktażowy (Callout Card) -->
-            <Border x:Name="CalloutCard"
-                    Width="370"
-                    Background="{DynamicResource CardBackground}"
-                    BorderBrush="{DynamicResource AccentColor}"
-                    BorderThickness="1.5"
-                    CornerRadius="12"
-                    Padding="20"
-                    Visibility="Collapsed">
-                <Border.Effect>
-                    <DropShadowEffect Color="#000000" BlurRadius="28" ShadowDepth="6" Opacity="0.75" />
-                </Border.Effect>
-                <Border.RenderTransform>
+            <Grid x:Name="CalloutCard"
+                  Width="370"
+                  UseLayoutRounding="True"
+                  TextOptions.TextFormattingMode="Display"
+                  Visibility="Collapsed">
+                <Grid.RenderTransform>
                     <TranslateTransform x:Name="CalloutTranslate" Y="0" />
-                </Border.RenderTransform>
+                </Grid.RenderTransform>
 
-                <Grid>
+                <!-- Osobna warstwa tła z cieniem (tekst powyżej nie przechodzi przez DropShadowEffect) -->
+                <Border Background="{DynamicResource CardBackground}"
+                        BorderBrush="{DynamicResource AccentColor}"
+                        BorderThickness="1.5"
+                        CornerRadius="12">
+                    <Border.Effect>
+                        <DropShadowEffect Color="#000000" BlurRadius="28" ShadowDepth="6" Opacity="0.75" />
+                    </Border.Effect>
+                </Border>
+
+                <Grid Margin="20">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" /> <!-- Nagłówek: Krok + Zamknij [X] -->
                         <RowDefinition Height="Auto" /> <!-- Pasek postępu -->
@@ -173,7 +177,7 @@
                                 FontSize="11" />
                     </Grid>
                 </Grid>
-            </Border>
+            </Grid>
         </Canvas>
     </Grid>
 </UserControl>
