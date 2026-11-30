@@ -287,6 +287,8 @@ public class ModCatalogService : IModCatalogService
                 RepoName = "GameTweaks",
                 AssetFileNameFilter = ".dll",
                 TargetPluginFileName = "GameTweaks.dll",
+                AlternativePluginFileNames = new() { "GameTweaksMod.dll", "Game-Tweaks.dll" },
+                KnownSubfolders = new() { "GameTweaks", "Game-Tweaks" },
                 IsCore = false,
                 RequiresCore = true,
                 ProjectUrl = "https://github.com/xChipseq/GameTweaks"
@@ -302,6 +304,8 @@ public class ModCatalogService : IModCatalogService
                 RepoName = "TownOfUsMiraDivaniModsAddOn",
                 AssetFileNameFilter = ".dll",
                 TargetPluginFileName = "TownOfUsMiraDivaniModsAddOn.dll",
+                AlternativePluginFileNames = new() { "DiviniMods.dll", "DivaniMods.dll", "DivaniModsAddOn.dll", "DiviniModsAddOn.dll", "DiviniMod.dll", "DivaniMod.dll", "TouMiraDivaniAddOn.dll", "DivaniAddOn.dll" },
+                KnownSubfolders = new() { "TownOfUsMiraDivaniModsAddOn", "DiviniMods", "DivaniModsAddOn", "Divani", "Divini" },
                 IsCore = false,
                 RequiresCore = true,
                 ProjectUrl = "https://github.com/DivaniNL/TownOfUsMiraDivaniModsAddOn"
@@ -424,41 +428,194 @@ public class ModCatalogService : IModCatalogService
         bool hasCore = Directory.Exists(Path.Combine(gamePath, "BepInEx")) &&
                        File.Exists(Path.Combine(gamePath, "winhttp.dll"));
 
+        // Skanuj BepInEx/plugins rekurencyjnie (tylko raz dla całego odświeżenia)
+        List<string> allPluginDlls = new();
+        List<string> allPluginSubdirs = new();
+        if (Directory.Exists(pluginsDir))
+        {
+            try
+            {
+                allPluginDlls = Directory.GetFiles(pluginsDir, "*.dll", SearchOption.AllDirectories).ToList();
+                allPluginSubdirs = Directory.GetDirectories(pluginsDir, "*", SearchOption.AllDirectories).ToList();
+            }
+            catch { }
+        }
+
         foreach (var mod in items)
         {
+            mod.DetectedFilePath = null;
+            mod.DetectionNote = null;
+
             var installed = manifest.InstalledMods.FirstOrDefault(m => m.Id.Equals(mod.Id, StringComparison.OrdinalIgnoreCase));
-            
-            // Jeśli to zwykły mod sprawdzamy też czy jego DLL istnieje na dysku
-            if (!mod.IsCore && !string.IsNullOrEmpty(mod.TargetPluginFileName))
+
+            // 1. Sprawdzenie manifestu z weryfikacją obecności plików na dysku
+            if (installed != null)
             {
-                var dllPath = Path.Combine(pluginsDir, mod.TargetPluginFileName);
-                if (installed == null && File.Exists(dllPath))
+                if (installed.InstalledFiles.Count > 0)
                 {
-                    // Wykryto plik poza manifestem (zainstalowany ręcznie)
-                    mod.InstalledVersion = "Lokalna wtyczka";
-                    mod.Status = ModInstallationStatus.Installed;
+                    int existingCount = installed.InstalledFiles.Count(rel =>
+                        File.Exists(Path.GetFullPath(Path.Combine(gamePath, rel.Replace('/', Path.DirectorySeparatorChar)))));
+
+                    if (existingCount == installed.InstalledFiles.Count)
+                    {
+                        mod.DetectedFilePath = Path.GetFullPath(Path.Combine(gamePath, installed.InstalledFiles[0].Replace('/', Path.DirectorySeparatorChar)));
+                        SetInstalledVersionAndStatus(mod, installed.Version);
+                        continue;
+                    }
+                    else if (existingCount > 0)
+                    {
+                        mod.InstalledVersion = string.IsNullOrWhiteSpace(installed.Version) ? "Wersja nieznana" : installed.Version;
+                        mod.Status = ModInstallationStatus.PartiallyDetected;
+                        mod.DetectionNote = $"Wykryto częściowo ({existingCount}/{installed.InstalledFiles.Count} plików)";
+                        continue;
+                    }
+                    // Jeśli 0 plików z manifestu istnieje, przejdź do skanowania dysku
+                }
+                else
+                {
+                    SetInstalledVersionAndStatus(mod, installed.Version);
                     continue;
                 }
             }
 
-            if (installed != null)
+            // 2. Wykrywanie pakietu bazowego TouMira
+            if (mod.IsCore)
             {
-                mod.InstalledVersion = installed.Version;
-                mod.Status = ModInstallationStatus.Installed;
-            }
-            else
-            {
-                mod.InstalledVersion = null;
-                if (mod.RequiresCore && !hasCore)
+                if (hasCore && mod.Id == "tou-mira" && _configService.State.InstalledMod != null)
                 {
-                    mod.Status = ModInstallationStatus.MissingCoreDependency;
+                    SetInstalledVersionAndStatus(mod, _configService.State.InstalledMod.VersionString);
+                    continue;
                 }
-                else
+
+                mod.InstalledVersion = null;
+                mod.Status = ModInstallationStatus.NotInstalled;
+                continue;
+            }
+
+            // 3. Wykrywanie charakterystycznych plików i podkatalogów moda w BepInEx/plugins
+            var matchedDll = FindMatchingPluginDll(mod, allPluginDlls);
+            if (!string.IsNullOrEmpty(matchedDll))
+            {
+                mod.DetectedFilePath = matchedDll;
+                string? detectedVer = TryReadPluginVersion(matchedDll);
+                SetInstalledVersionAndStatus(mod, detectedVer);
+                continue;
+            }
+
+            // 4. Wykrywanie częściowe po znanym podfolderze (np. pusty folder lub brak głównego DLL)
+            var matchedDir = allPluginSubdirs.FirstOrDefault(dir =>
+            {
+                var folderName = Path.GetFileName(dir);
+                return mod.KnownSubfolders.Any(kf => folderName.Equals(kf, StringComparison.OrdinalIgnoreCase));
+            });
+
+            if (!string.IsNullOrEmpty(matchedDir))
+            {
+                bool anyDllInside = allPluginDlls.Any(d => d.StartsWith(matchedDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+                if (anyDllInside)
                 {
-                    mod.Status = ModInstallationStatus.NotInstalled;
+                    mod.InstalledVersion = "Wersja nieznana";
+                    mod.Status = ModInstallationStatus.PartiallyDetected;
+                    mod.DetectionNote = "Wykryto folder moda w plugins (brak głównego pliku)";
+                    continue;
+                }
+            }
+
+            mod.InstalledVersion = null;
+            mod.Status = (mod.RequiresCore && !hasCore)
+                ? ModInstallationStatus.MissingCoreDependency
+                : ModInstallationStatus.NotInstalled;
+        }
+    }
+
+    private static void SetInstalledVersionAndStatus(ModCatalogItem mod, string? versionStr)
+    {
+        if (!string.IsNullOrWhiteSpace(versionStr) &&
+            !versionStr.Equals("Wersja nieznana", StringComparison.OrdinalIgnoreCase) &&
+            !versionStr.Equals("Lokalna wtyczka", StringComparison.OrdinalIgnoreCase))
+        {
+            mod.InstalledVersion = versionStr;
+            mod.Status = ModInstallationStatus.Installed;
+        }
+        else
+        {
+            mod.InstalledVersion = "Wersja nieznana";
+            mod.Status = ModInstallationStatus.InstalledUnknownVersion;
+            mod.DetectionNote = "Wykryto pliki moda, ale nie można ustalić wersji";
+        }
+    }
+
+    private static string? FindMatchingPluginDll(ModCatalogItem mod, List<string> allPluginDlls)
+    {
+        if (allPluginDlls.Count == 0) return null;
+
+        var candidateFileNames = new List<string>();
+        if (!string.IsNullOrWhiteSpace(mod.TargetPluginFileName))
+            candidateFileNames.Add(mod.TargetPluginFileName);
+        candidateFileNames.AddRange(mod.AlternativePluginFileNames);
+
+        // A. Dokładne dopasowanie nazwy pliku (w tym w podfolderach)
+        foreach (var candidate in candidateFileNames)
+        {
+            var exact = allPluginDlls.FirstOrDefault(p =>
+                Path.GetFileName(p).Equals(candidate, StringComparison.OrdinalIgnoreCase));
+            if (exact != null) return exact;
+        }
+
+        // B. Dopasowanie pliku z przyrostkiem wersji, np. GameTweaks-1.2.0.dll / DivaniModsAddOn_v1.0.dll
+        var baseNames = candidateFileNames
+            .Select(c => Path.GetFileNameWithoutExtension(c))
+            .Where(b => b.Length >= 4)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var dllPath in allPluginDlls)
+        {
+            string fileNoExt = Path.GetFileNameWithoutExtension(dllPath);
+            foreach (var baseName in baseNames)
+            {
+                if (fileNoExt.StartsWith(baseName, StringComparison.OrdinalIgnoreCase) && fileNoExt.Length > baseName.Length)
+                {
+                    char next = fileNoExt[baseName.Length];
+                    if (next == '-' || next == '_' || next == ' ' || next == '.')
+                    {
+                        return dllPath;
+                    }
                 }
             }
         }
+
+        return null;
+    }
+
+    private static string? TryReadPluginVersion(string dllPath)
+    {
+        // 1. Wersja w nazwie pliku (np. GameTweaks-1.2.3.dll)
+        var fileName = Path.GetFileNameWithoutExtension(dllPath);
+        if (Helpers.ModVersionHelper.TryParse(fileName, out var fnVer) && fnVer != null)
+        {
+            return fnVer.NormalizedString;
+        }
+
+        // 2. Metadane PE / ProductVersion z samego pliku DLL (bez używania daty pliku!)
+        try
+        {
+            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(dllPath);
+            string? candidate = !string.IsNullOrWhiteSpace(info.ProductVersion) ? info.ProductVersion : info.FileVersion;
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                // Odfiltruj domyślne puste wersje typu 1.0.0.0 lub 0.0.0.0 jeśli to jedyne co jest
+                var trimmed = candidate.Split('+')[0].Trim();
+                if (trimmed != "0.0.0.0" && trimmed != "1.0.0.0" &&
+                    Helpers.ModVersionHelper.TryParse(trimmed, out var peVer) && peVer != null)
+                {
+                    return peVer.NormalizedString;
+                }
+            }
+        }
+        catch { }
+
+        return null;
     }
 
     public async Task<bool> InstallModAsync(
@@ -579,6 +736,11 @@ public class ModCatalogService : IModCatalogService
                     }
                 }
             }
+        }
+        else if (!string.IsNullOrEmpty(item.DetectedFilePath) && File.Exists(item.DetectedFilePath))
+        {
+            File.Delete(item.DetectedFilePath);
+            deleted++;
         }
         else if (!string.IsNullOrEmpty(item.TargetPluginFileName))
         {

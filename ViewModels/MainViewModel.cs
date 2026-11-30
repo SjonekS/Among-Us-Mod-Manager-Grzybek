@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -25,6 +25,15 @@ public partial class MainViewModel : ObservableObject
     private readonly IProcessChecker _processChecker;
     private readonly IInstanceManagerService _instanceManager;
     private readonly IModCleanupService _modCleanup;
+    private readonly ITutorialService _tutorialService;
+    private readonly IDialogService _dialogService;
+    private readonly SemaphoreSlim _updateCheckGate = new(1, 1);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotCheckingUpdates))]
+    private bool _isCheckingUpdates;
+
+    public bool IsNotCheckingUpdates => !IsCheckingUpdates;
 
     [ObservableProperty]
     private string _gamePath = "";
@@ -128,30 +137,25 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isManualDeletionEnabled;
 
-    // --- Interaktywny Samouczek Spotlight (Guided Tour) ---
     [ObservableProperty]
-    private bool _isTourActive;
+    [NotifyPropertyChangedFor(nameof(IsInstancesTileView))]
+    [NotifyPropertyChangedFor(nameof(IsInstancesListView))]
+    private string _instancesViewMode = "Tile";
 
-    [ObservableProperty]
-    private int _tourCurrentStep = 1;
+    public bool IsInstancesTileView => !string.Equals(InstancesViewMode, "List", StringComparison.OrdinalIgnoreCase);
+    public bool IsInstancesListView => string.Equals(InstancesViewMode, "List", StringComparison.OrdinalIgnoreCase);
 
-    [ObservableProperty]
-    private int _tourTotalSteps = 5;
-
-    [ObservableProperty]
-    private string _tourTitle = "";
-
-    [ObservableProperty]
-    private string _tourDescription = "";
-
-    [ObservableProperty]
-    private string _tourIcon = "🛸";
-
-    [ObservableProperty]
-    private double _tourProgressPercent = 20;
+    [RelayCommand]
+    private void SetInstancesViewMode(string mode)
+    {
+        if (string.IsNullOrWhiteSpace(mode)) return;
+        InstancesViewMode = mode;
+        _configService.Config.InstancesViewMode = mode;
+        _configService.SaveConfig();
+    }
 
     // --- Autoupdater Launchera (Repozytorium SjonekS/Among-Us-Mod-Manager-Grzybek) ---
-    public const string CurrentLauncherVersion = "3.0.0";
+    public const string CurrentLauncherVersion = "3.4.0";
     public const string LauncherRepoOwner = "SjonekS";
     public const string LauncherRepoName = "Among-Us-Mod-Manager-Grzybek";
 
@@ -181,76 +185,50 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public void StartCoreTutorial()
+    {
+        _tutorialService.StartTutorial("core_v1");
+    }
+
+    [RelayCommand]
+    public void StartInstancesTutorial()
+    {
+        _tutorialService.StartTutorial("instances_v1");
+    }
+
+    [RelayCommand]
+    public void StartBrowserTutorial()
+    {
+        _tutorialService.StartTutorial("mod_browser_v1");
+    }
+
+    [RelayCommand]
     public void StartTour()
     {
-        TourCurrentStep = 1;
-        IsTourActive = true;
-        UpdateTourDisplay();
+        _tutorialService.StartTutorial("core_v1");
     }
 
-    [RelayCommand]
-    private void NextTourStep()
+    partial void OnSelectedTabIndexChanged(int value)
     {
-        if (TourCurrentStep >= TourTotalSteps)
+        if (_tutorialService.IsActive) return;
+
+        if (value == 1 && _tutorialService.ShouldAutoStart("instances_v1"))
         {
-            IsTourActive = false;
-            return;
+            Application.Current.Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(250);
+                if (SelectedTabIndex == 1 && !_tutorialService.IsActive)
+                    _tutorialService.StartTutorial("instances_v1");
+            });
         }
-
-        TourCurrentStep++;
-        UpdateTourDisplay();
-    }
-
-    [RelayCommand]
-    private void PreviousTourStep()
-    {
-        if (TourCurrentStep <= 1) return;
-        TourCurrentStep--;
-        UpdateTourDisplay();
-    }
-
-    [RelayCommand]
-    private void SkipTour()
-    {
-        IsTourActive = false;
-    }
-
-    private void UpdateTourDisplay()
-    {
-        TourProgressPercent = (double)TourCurrentStep / TourTotalSteps * 100.0;
-
-        switch (TourCurrentStep)
+        else if (value == 2 && _tutorialService.ShouldAutoStart("mod_browser_v1"))
         {
-            case 1:
-                TourIcon = "🛸";
-                TourTitle = "Witaj w Among Us Mod Manager v3.0!";
-                TourDescription = "Aplikacja została zaprojektowana od nowa w nowoczesnym i przejrzystym stylu. Zero chaosu – wszystkie narzędzia masz podzielone na 5 wygodnych kategorii powyżej.";
-                SelectedTabIndex = 0;
-                break;
-            case 2:
-                TourIcon = "🎮";
-                TourTitle = "Główna Gra Steam & Pakiet TouMira";
-                TourDescription = "W tej zakładce zarządzasz standardową wersją gry na Steamie. Pobieraj i aktualizuj oficjalny pakiet modów jednym kliknięciem, a przycisk w prawym górnym rogu uruchamia grę przez Steam.";
-                SelectedTabIndex = 0;
-                break;
-            case 3:
-                TourIcon = "📦";
-                TourTitle = "Niezależne Instancje Gry";
-                TourDescription = "Chcesz testować różne mody bez psucia gry na Steamie? Twórz niezależne kopie (instancje), które działają całkowicie autonomicznie i są odporne na aktualizacje Steama.";
-                SelectedTabIndex = 1;
-                break;
-            case 4:
-                TourIcon = "🌐";
-                TourTitle = "Przeglądarka Modyfikacji (Explore)";
-                TourDescription = "Odkrywaj dodatki społeczności Among Us (nowe mapy, role, narzędzia). Wybierz cel instalacji (Steam lub instancję), przejrzyj szczegóły moda i zainstaluj go jednym przyciskiem.";
-                SelectedTabIndex = 2;
-                break;
-            case 5:
-                TourIcon = "🛡";
-                TourTitle = "Pomoc, Diagnostyka i Ustawienia";
-                TourDescription = "W razie problemów zakładka Pomoc oferuje bezpieczne procedury naprawcze (czyszczenie wtyczek, reset plików). W Ustawieniach zmienisz motyw kolorystyczny i przejrzysz kopie zapasowe.";
-                SelectedTabIndex = 3;
-                break;
+            Application.Current.Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(250);
+                if (SelectedTabIndex == 2 && !_tutorialService.IsActive)
+                    _tutorialService.StartTutorial("mod_browser_v1");
+            });
         }
     }
 
@@ -282,7 +260,9 @@ public partial class MainViewModel : ObservableObject
         IProcessChecker processChecker,
         IInstanceManagerService instanceManager,
         IModCleanupService modCleanup,
-        ModBrowserViewModel modBrowser)
+        ModBrowserViewModel modBrowser,
+        ITutorialService tutorialService,
+        IDialogService dialogService)
     {
         _configService = configService;
         _modInstaller = modInstaller;
@@ -294,6 +274,16 @@ public partial class MainViewModel : ObservableObject
         _instanceManager = instanceManager;
         _modCleanup = modCleanup;
         ModBrowser = modBrowser;
+        _tutorialService = tutorialService;
+        _dialogService = dialogService;
+
+        _tutorialService.RequestSwitchTab += tab =>
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                SelectedTabIndex = tab;
+            });
+        };
 
         LoadInitialData();
     }
@@ -301,6 +291,7 @@ public partial class MainViewModel : ObservableObject
     private void LoadInitialData()
     {
         AutoBackup = _configService.Config.AutoBackupBeforeUpdate;
+        InstancesViewMode = string.IsNullOrWhiteSpace(_configService.Config.InstancesViewMode) ? "Tile" : _configService.Config.InstancesViewMode;
         SelectedThemeId = string.IsNullOrWhiteSpace(_configService.Config.SelectedTheme) ? "Nebula" : _configService.Config.SelectedTheme;
         SelectedTheme = AvailableThemes.FirstOrDefault(t => t.Id == SelectedThemeId) ?? AvailableThemes[0];
         ThemeManager.ApplyTheme(SelectedTheme.Id);
@@ -309,10 +300,21 @@ public partial class MainViewModel : ObservableObject
         RefreshGamePath();
         RefreshBackupsCount();
         _ = RefreshInstancesAsync();
-        AddLog("Aplikacja Among Us Mod Manager v3.0 uruchomiona.");
+        AddLog("Aplikacja Among Us Mod Manager v3.4 uruchomiona.");
 
         // Sprawdź aktualizacje automatycznie w tle przy starcie
-        _ = CheckForUpdatesAsync(isInitialCheck: true);
+        _ = CheckForUpdatesAsync();
+
+        // Sprawdź autostart samouczka podstaw programu (core_v1)
+        if (_tutorialService.ShouldAutoStart("core_v1"))
+        {
+            Application.Current?.Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(400);
+                if (!_tutorialService.IsActive)
+                    _tutorialService.StartTutorial("core_v1");
+            });
+        }
     }
 
     [RelayCommand]
@@ -422,83 +424,109 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task CheckForUpdatesAsync(bool isInitialCheck = false)
+    public async Task CheckForUpdatesAsync()
     {
-        if (IsBusy) return;
+        if (!await _updateCheckGate.WaitAsync(0))
+            return;
 
-        IsBusy = true;
-        IsProgressIndeterminate = true;
-        ProgressTitle = "Sprawdzanie dostępności aktualizacji...";
-        ProgressDetail = "Łączenie z serwerem wydań GitHub...";
+        IsCheckingUpdates = true;
         MainStatusMessage = "Sprawdzanie aktualizacji...";
         AddLog("Sprawdzanie najnowszego wydania TouMira na GitHub...");
 
         try
         {
-            var release = await _gitHubService.GetLatestTouMiraReleaseAsync(log => AddLog(log));
-            if (release != null)
+            var result = await _gitHubService.CheckLatestTouMiraReleaseAsync(log => AddLog(log));
+
+            if (result.Status == ReleaseCheckStatus.Success && result.Release != null)
             {
-                LatestRelease = release;
-                LatestRemoteVersion = release.VersionString;
-
-                string? currentVerStr = IsOperatingOnInstance && SelectedInstance != null
-                    ? SelectedInstance.InstalledVersion
-                    : _configService.State.InstalledMod?.VersionString;
-
-                if (string.IsNullOrWhiteSpace(currentVerStr))
-                {
-                    IsUpdateAvailable = true;
-                    MainStatusMessage = $"Dostępna jest wersja {release.VersionString}.";
-                    AddLog($"Dostępna wersja {release.VersionString} (brak zainstalowanego moda).");
-                }
-                else
-                {
-                    Version.TryParse(currentVerStr.TrimStart('v', 'V'), out var installedVer);
-                    installedVer ??= new Version(0, 0, 0);
-
-                    if (release.Version > installedVer)
-                    {
-                        IsUpdateAvailable = true;
-                        MainStatusMessage = $"Dostępna jest nowa wersja: TouMira {release.VersionString}!";
-                        AddLog($"Wykryto nowszą wersję: {currentVerStr} -> {release.VersionString}");
-                    }
-                    else if (release.Version < installedVer)
-                    {
-                        IsUpdateAvailable = false;
-                        MainStatusMessage = $"Zainstalowana wersja ({currentVerStr}) jest nowsza niż na serwerze.";
-                        AddLog($"Lokalna wersja jest nowsza niż wydanie na serwerze.");
-                    }
-                    else
-                    {
-                        IsUpdateAvailable = false;
-                        MainStatusMessage = "Masz najnowszą wersję modów.";
-                        AddLog($"Modyfikacje są aktualne ({currentVerStr}).");
-                    }
-                }
+                LatestRelease = result.Release;
+                LatestRemoteVersion = result.Release.VersionString;
+                EvaluateUpdateStatusLocally();
+            }
+            else if (result.Status == ReleaseCheckStatus.UnsupportedArchiveFormat)
+            {
+                LatestRemoteVersion = "Nieobsługiwany format";
+                IsUpdateAvailable = false;
+                MainStatusMessage = result.ErrorMessage;
+                AddLog($"[Ostrzeżenie] {result.ErrorMessage}");
+            }
+            else if (result.Status == ReleaseCheckStatus.NoAssetsFound)
+            {
+                LatestRemoteVersion = "Brak plików";
+                IsUpdateAvailable = false;
+                MainStatusMessage = result.ErrorMessage;
+                AddLog(result.ErrorMessage);
             }
             else
             {
-                LatestRemoteVersion = "Brak informacji";
-                MainStatusMessage = "Nie udało się sprawdzić aktualizacji. Sprawdź połączenie z internetem.";
-                AddLog("Nie udało się połączyć z serwerem wydań GitHub.");
+                LatestRemoteVersion = "Brak połączenia";
+                IsUpdateAvailable = false;
+                MainStatusMessage = !string.IsNullOrWhiteSpace(result.ErrorMessage)
+                    ? result.ErrorMessage
+                    : "Nie udało się sprawdzić aktualizacji. Sprawdź połączenie z internetem.";
+                AddLog(MainStatusMessage);
             }
         }
         catch (Exception ex)
         {
-            LatestRemoteVersion = "Brak połączenia";
+            LatestRemoteVersion = "Błąd połączenia";
+            IsUpdateAvailable = false;
             MainStatusMessage = "Nie udało się sprawdzić aktualizacji.";
             AddLog($"Błąd połączenia: {ex.Message}");
         }
         finally
         {
-            IsBusy = false;
-            IsProgressIndeterminate = false;
-            ProgressTitle = "";
-            ProgressDetail = "";
+            IsCheckingUpdates = false;
+            _updateCheckGate.Release();
         }
 
-        // Sprawdz również czy jest nowa wersja samego launchera
-        _ = CheckForLauncherUpdatesAsync();
+        // Sprawdz również czy jest nowa wersja samego launchera (przy starcie lub ręcznym odświeżeniu)
+        await CheckForLauncherUpdatesAsync();
+    }
+
+    private void EvaluateUpdateStatusLocally()
+    {
+        if (LatestRelease == null) return;
+
+        string? currentVerStr = IsOperatingOnInstance && SelectedInstance != null
+            ? SelectedInstance.InstalledVersion
+            : _configService.State.InstalledMod?.VersionString;
+
+        if (string.IsNullOrWhiteSpace(currentVerStr))
+        {
+            IsUpdateAvailable = true;
+            MainStatusMessage = $"Dostępna jest wersja {LatestRelease.VersionString}.";
+            AddLog($"Dostępna wersja {LatestRelease.VersionString} (brak zainstalowanego moda).");
+            return;
+        }
+
+        int? cmp = ModVersionHelper.Compare(LatestRelease.VersionString, currentVerStr);
+        if (!cmp.HasValue)
+        {
+            IsUpdateAvailable = false;
+            MainStatusMessage = $"Nie można jednoznacznie porównać wersji ({currentVerStr} vs {LatestRelease.VersionString}).";
+            AddLog($"Nieznany format wersji przy porównaniu: '{currentVerStr}' vs '{LatestRelease.VersionString}'.");
+            return;
+        }
+
+        if (cmp.Value > 0)
+        {
+            IsUpdateAvailable = true;
+            MainStatusMessage = $"Dostępna jest nowa wersja: TouMira {LatestRelease.VersionString}!";
+            AddLog($"Wykryto nowszą wersję: {currentVerStr} -> {LatestRelease.VersionString}");
+        }
+        else if (cmp.Value < 0)
+        {
+            IsUpdateAvailable = false;
+            MainStatusMessage = $"Zainstalowana wersja ({currentVerStr}) jest nowsza niż na serwerze.";
+            AddLog($"Lokalna wersja ({currentVerStr}) jest nowsza niż wydanie na serwerze.");
+        }
+        else
+        {
+            IsUpdateAvailable = false;
+            MainStatusMessage = "Masz najnowszą wersję modów.";
+            AddLog($"Modyfikacje są aktualne ({currentVerStr}).");
+        }
     }
 
     [RelayCommand]
@@ -506,23 +534,20 @@ public partial class MainViewModel : ObservableObject
     {
         try
         {
-            var release = await _gitHubService.GetLatestReleaseForRepoAsync(
-                LauncherRepoOwner, 
-                LauncherRepoName, 
-                assetFilter: ".exe", 
+            var result = await _gitHubService.CheckLatestReleaseForRepoAsync(
+                LauncherRepoOwner,
+                LauncherRepoName,
+                assetFilter: ".exe",
                 logCallback: msg => AddLog(msg));
 
-            if (release != null)
+            if (result.Status == ReleaseCheckStatus.Success && result.Release != null)
             {
-                LauncherLatestRelease = release;
-
-                Version.TryParse(CurrentLauncherVersion, out var localVer);
-                localVer ??= new Version(3, 0, 0);
-
-                if (release.Version > localVer)
+                LauncherLatestRelease = result.Release;
+                int? cmp = ModVersionHelper.Compare(result.Release.VersionString, CurrentLauncherVersion);
+                if (cmp.HasValue && cmp.Value > 0)
                 {
                     IsLauncherUpdateAvailable = true;
-                    AddLog($"Dostępna nowa wersja menedżera: v{CurrentLauncherVersion} -> {release.VersionString}!");
+                    AddLog($"Dostępna nowa wersja menedżera: v{CurrentLauncherVersion} -> {result.Release.VersionString}!");
                 }
                 else
                 {
@@ -556,14 +581,14 @@ public partial class MainViewModel : ObservableObject
     {
         if (LauncherLatestRelease == null || string.IsNullOrEmpty(LauncherLatestRelease.DownloadUrl))
         {
-            MessageBox.Show("Brak informacji o pliku instalatora.", "Błąd", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await _dialogService.ShowAsync("Brak informacji o pliku instalatora.", "Błąd", AppDialogButtons.OK, AppDialogType.Warning);
             return;
         }
 
         var currentProcessPath = Environment.ProcessPath;
         if (string.IsNullOrEmpty(currentProcessPath) || !File.Exists(currentProcessPath))
         {
-            MessageBox.Show("Nie udało się ustalić ścieżki do bieżącej aplikacji.", "Błąd", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync("Nie udało się ustalić ścieżki do bieżącej aplikacji.", "Błąd", AppDialogButtons.OK, AppDialogType.Error);
             return;
         }
 
@@ -620,7 +645,7 @@ public partial class MainViewModel : ObservableObject
             ProgressTitle = "";
             LauncherUpdateStatus = $"Błąd: {ex.Message}";
             AddLog($"BŁĄD aktualizacji menedżera: {ex.Message}");
-            MessageBox.Show($"Nie udało się pobrać aktualizacji:\n\n{ex.Message}", "Błąd aktualizacji", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Nie udało się pobrać aktualizacji:\n\n{ex.Message}", "Błąd aktualizacji", AppDialogButtons.OK, AppDialogType.Error);
         }
     }
 
@@ -632,11 +657,11 @@ public partial class MainViewModel : ObservableObject
         // 1. Sprawdzenie czy gra nie jest uruchomiona
         if (_processChecker.IsGameRunning())
         {
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 "Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed aktualizacją modów, aby uniknąć problemów z blokadą plików.",
                 "Gra jest uruchomiona",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+                AppDialogButtons.OK,
+                AppDialogType.Warning);
             return;
         }
 
@@ -648,11 +673,11 @@ public partial class MainViewModel : ObservableObject
         var pathValidation = _pathValidator.Validate(gamePath);
         if (!pathValidation.IsValid || string.IsNullOrEmpty(gamePath))
         {
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 $"Nieprawidłowy folder docelowy:\n{pathValidation.Message}\n\nWskaż poprawny folder gry w aplikacji.",
                 "Błąd folderu docelowego",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+                AppDialogButtons.OK,
+                AppDialogType.Warning);
             return;
         }
 
@@ -662,11 +687,11 @@ public partial class MainViewModel : ObservableObject
             await CheckForUpdatesAsync();
             if (LatestRelease == null)
             {
-                MessageBox.Show(
+                await _dialogService.ShowAsync(
                     "Nie udało się połączyć z serwerem wydań GitHub.\n\nMożesz użyć opcji 'Wybierz ZIP ręcznie', jeśli posiadasz pobrany plik moda.",
                     "Brak połączenia",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                    AppDialogButtons.OK,
+                    AppDialogType.Information);
                 return;
             }
         }
@@ -677,17 +702,17 @@ public partial class MainViewModel : ObservableObject
             : (_configService.State.InstalledMod?.VersionString ?? "Brak");
 
         // 4. Proste i czytelne podsumowanie dla użytkownika
-        var confirmResult = MessageBox.Show(
+        var confirmResult = await _dialogService.ShowAsync(
             $"Czy chcesz zainstalować aktualizację modyfikacji?\n\n" +
             $"• Wersja do zainstalowania: {release.VersionString}\n" +
             $"• Obecna wersja: {installedVerText}\n" +
             $"• Rozmiar pakietu: ~{release.SizeBytes / (1024 * 1024):0} MB\n\n" +
             $"Docelowy folder gry:\n{gamePath}",
             "Instalacja modów TouMira",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            AppDialogButtons.YesNo,
+            AppDialogType.Question);
 
-        if (confirmResult != MessageBoxResult.Yes)
+        if (confirmResult != AppDialogResult.Yes)
         {
             AddLog("Anulowano instalację na prośbę użytkownika.");
             return;
@@ -723,11 +748,11 @@ public partial class MainViewModel : ObservableObject
             AddLog($"BŁĄD: {ex.Message}");
 
             string friendlyMessage = GetFriendlyErrorMessage(ex);
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 $"{friendlyMessage}\n\nLokalna instalacja gry NIE została zmieniona.",
                 "Błąd pobierania",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+                AppDialogButtons.OK,
+                AppDialogType.Error);
         }
         finally
         {
@@ -750,11 +775,11 @@ public partial class MainViewModel : ObservableObject
 
         if (_processChecker.IsGameRunning())
         {
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 "Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed instalacją modów.",
                 "Gra jest uruchomiona",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+                AppDialogButtons.OK,
+                AppDialogType.Warning);
             return;
         }
 
@@ -765,11 +790,11 @@ public partial class MainViewModel : ObservableObject
         var pathValidation = _pathValidator.Validate(gamePath);
         if (!pathValidation.IsValid || string.IsNullOrEmpty(gamePath))
         {
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 $"Nieprawidłowy folder docelowy:\n{pathValidation.Message}\n\nWskaż poprawny folder gry w aplikacji.",
                 "Błąd folderu gry",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+                AppDialogButtons.OK,
+                AppDialogType.Warning);
             return;
         }
 
@@ -804,11 +829,11 @@ public partial class MainViewModel : ObservableObject
             AddLog($"BŁĄD: {ex.Message}");
 
             string friendlyMessage = GetFriendlyErrorMessage(ex);
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 $"{friendlyMessage}\n\nLokalna instalacja gry NIE została zmieniona.",
                 "Błąd instalacji",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+                AppDialogButtons.OK,
+                AppDialogType.Error);
         }
         finally
         {
@@ -846,13 +871,13 @@ public partial class MainViewModel : ObservableObject
 
             if (comparison == VersionComparison.SameVersion)
             {
-                var sameConfirm = MessageBox.Show(
+                var sameConfirm = await _dialogService.ShowAsync(
                     $"Wersja {package.RawVersionString} jest już aktualnie zainstalowana.\n\nCzy chcesz zainstalować ją ponownie?",
                     "Ta sama wersja",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
+                    AppDialogButtons.YesNo,
+                    AppDialogType.Question);
 
-                if (sameConfirm != MessageBoxResult.Yes)
+                if (sameConfirm != AppDialogResult.Yes)
                 {
                     AddLog("Anulowano ponowną instalację tej samej wersji.");
                     MainStatusMessage = "Gotowy do działania.";
@@ -861,13 +886,13 @@ public partial class MainViewModel : ObservableObject
             }
             else if (comparison == VersionComparison.OlderVersion && !string.IsNullOrWhiteSpace(currentVerStr))
             {
-                var downgradeConfirm = MessageBox.Show(
+                var downgradeConfirm = await _dialogService.ShowAsync(
                     $"Wybrana wersja ({package.RawVersionString}) jest starsza niż obecnie zainstalowana ({currentVerStr}).\n\nCzy na pewno chcesz zainstalować starszą wersję?",
                     "Instalacja starszej wersji",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
+                    AppDialogButtons.YesNo,
+                    AppDialogType.Warning);
 
-                if (downgradeConfirm != MessageBoxResult.Yes)
+                if (downgradeConfirm != AppDialogResult.Yes)
                 {
                     AddLog("Anulowano instalację starszej wersji.");
                     MainStatusMessage = "Gotowy do działania.";
@@ -906,11 +931,11 @@ public partial class MainViewModel : ObservableObject
 
             _ = CheckForUpdatesAsync();
 
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 $"Modyfikacja została pomyślnie zainstalowana i jest gotowa do uruchomienia!\n\nZainstalowana wersja: TouMira {package.RawVersionString}",
                 "Aktualizacja zakończona sukcesem",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+                AppDialogButtons.OK,
+                AppDialogType.Information);
         }
     }
 
@@ -935,7 +960,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AutoDetectSteam()
+    private async Task AutoDetectSteamAsync()
     {
         var steam = _steamLocator.FindAmongUsSteamPath();
         if (!string.IsNullOrEmpty(steam))
@@ -944,16 +969,16 @@ public partial class MainViewModel : ObservableObject
             _configService.SaveConfig();
             RefreshGamePath();
             AddLog($"Wykryto instalację Steam: {steam}");
-            MessageBox.Show($"Wykryto grę Among Us w bibliotece Steam:\n{steam}", "Wykryto grę", MessageBoxButton.OK, MessageBoxImage.Information);
+            await _dialogService.ShowAsync($"Wykryto grę Among Us w bibliotece Steam:\n{steam}", "Wykryto grę", AppDialogButtons.OK, AppDialogType.Information);
         }
         else
         {
-            MessageBox.Show("Nie odnaleziono gry Among Us w bibliotekach Steam.\nMożesz wskazać folder ręcznie.", "Brak wykrycia", MessageBoxButton.OK, MessageBoxImage.Information);
+            await _dialogService.ShowAsync("Nie odnaleziono gry Among Us w bibliotekach Steam.\nMożesz wskazać folder ręcznie.", "Brak wykrycia", AppDialogButtons.OK, AppDialogType.Information);
         }
     }
 
     [RelayCommand]
-    private void BrowseGamePath()
+    private async Task BrowseGamePathAsync()
     {
         var dialog = new OpenFolderDialog
         {
@@ -966,7 +991,7 @@ public partial class MainViewModel : ObservableObject
             var val = _pathValidator.Validate(selected);
             if (!val.IsValid)
             {
-                MessageBox.Show(val.Message, "Nieprawidłowy folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+                await _dialogService.ShowAsync(val.Message, "Nieprawidłowy folder", AppDialogButtons.OK, AppDialogType.Warning);
                 return;
             }
 
@@ -1066,24 +1091,24 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void CleanTroubleshootMods()
+    private async Task CleanTroubleshootModsAsync()
     {
         if (!IsGamePathValid)
         {
-            MessageBox.Show("Folder gry nie został prawidłowo skonfigurowany.", "Uwaga", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await _dialogService.ShowAsync("Folder gry nie został prawidłowo skonfigurowany.", "Uwaga", AppDialogButtons.OK, AppDialogType.Warning);
             return;
         }
 
-        var result = MessageBox.Show(
+        var result = await _dialogService.ShowAsync(
             "Manager otworzy folder gry w Eksploratorze Windows.\n\n" +
             "Aby ręcznie zresetować mody, możesz usunąć:\n" +
             "• folder BepInEx\n• folder dotnet\n• pliki winhttp.dll oraz doorstop_config.ini\n\n" +
             "Czy chcesz otworzyć folder gry?",
             "Bezpieczne czyszczenie modów",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            AppDialogButtons.YesNo,
+            AppDialogType.Question);
 
-        if (result == MessageBoxResult.Yes)
+        if (result == AppDialogResult.Yes)
         {
             OpenGameFolder();
             AddLog("Otwarto folder gry do procedury czyszczenia.");
@@ -1151,24 +1176,24 @@ public partial class MainViewModel : ObservableObject
     {
         if (!IsManualDeletionEnabled)
         {
-            MessageBox.Show("Włącz suwak zezwolenia na usuwanie plików w oknie Pomoc, aby odblokować tę funkcję.", "Funkcja zablokowana", MessageBoxButton.OK, MessageBoxImage.Information);
+            await _dialogService.ShowAsync("Włącz suwak zezwolenia na usuwanie plików w oknie Pomoc, aby odblokować tę funkcję.", "Funkcja zablokowana", AppDialogButtons.OK, AppDialogType.Information);
             return;
         }
 
         if (_processChecker.IsGameRunning())
         {
-            MessageBox.Show("Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed wykonaniem czyszczenia.", "Gra jest uruchomiona", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await _dialogService.ShowAsync("Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed wykonaniem czyszczenia.", "Gra jest uruchomiona", AppDialogButtons.OK, AppDialogType.Warning);
             return;
         }
 
         var targetPath = GamePath;
         if (!IsSafeGameDirectory(targetPath, out var err))
         {
-            MessageBox.Show(err, "Błąd bezpieczeństwa", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync(err, "Błąd bezpieczeństwa", AppDialogButtons.OK, AppDialogType.Error);
             return;
         }
 
-        var confirm = MessageBox.Show(
+        var confirm = await _dialogService.ShowAsync(
             "Czy na pewno chcesz usunąć pliki modyfikacji z folderu gry?\n\n" +
             "Zostaną usunięte:\n" +
             "• Folder BepInEx (Twoje ustawienia w BepInEx/config zostaną ZACHOWANE)\n" +
@@ -1177,19 +1202,19 @@ public partial class MainViewModel : ObservableObject
             "Czyste pliki gry Among Us pozostaną nienaruszone.\n\n" +
             "Czy chcesz kontynuować?",
             "Potwierdzenie czyszczenia modów",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            AppDialogButtons.YesNo,
+            AppDialogType.Question);
 
-        if (confirm != MessageBoxResult.Yes) return;
+        if (confirm != AppDialogResult.Yes) return;
 
-        var backupAsk = MessageBox.Show(
+        var backupAsk = await _dialogService.ShowAsync(
             "Czy chcesz przed usunięciem wykonać kopię zapasową folderu gry?\n\n" +
             "(Kopia nie jest wymagana, ale możesz ją utworzyć w razie potrzeby)",
             "Kopia zapasowa",
-            MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Question);
+            AppDialogButtons.YesNoCancel,
+            AppDialogType.Question);
 
-        if (backupAsk == MessageBoxResult.Cancel) return;
+        if (backupAsk == AppDialogResult.Cancel) return;
 
         IsBusy = true;
         IsProgressIndeterminate = true;
@@ -1199,7 +1224,7 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            if (backupAsk == MessageBoxResult.Yes)
+            if (backupAsk == AppDialogResult.Yes)
             {
                 ProgressTitle = "Tworzenie kopii zapasowej...";
                 AddLog("Tworzenie kopii zapasowej przed czyszczeniem modów...");
@@ -1276,18 +1301,18 @@ public partial class MainViewModel : ObservableObject
             UpdateInstalledVersionDisplay();
             AddLog("Pomyślnie wykonano całkowite wyczyszczenie plików modów (config zachowany).");
 
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 "Modyfikacje zostały całkowicie usunięte z folderu gry.\n\n" +
                 "Folder konfiguracji (BepInEx/config) został zachowany.\n" +
                 "Gra Among Us posiada teraz czyste pliki bazowe bez modów.",
                 "Czyszczenie zakończone",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+                AppDialogButtons.OK,
+                AppDialogType.Information);
         }
         catch (Exception ex)
         {
             AddLog($"Błąd czyszczenia modów: {ex.Message}");
-            MessageBox.Show($"Wystąpił błąd podczas usuwania plików modów:\n\n{ex.Message}", "Błąd", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Wystąpił błąd podczas usuwania plików modów:\n\n{ex.Message}", "Błąd", AppDialogButtons.OK, AppDialogType.Error);
         }
         finally
         {
@@ -1304,41 +1329,41 @@ public partial class MainViewModel : ObservableObject
     {
         if (!IsManualDeletionEnabled)
         {
-            MessageBox.Show("Włącz suwak zezwolenia na usuwanie plików w oknie Pomoc, aby odblokować tę funkcję.", "Funkcja zablokowana", MessageBoxButton.OK, MessageBoxImage.Information);
+            await _dialogService.ShowAsync("Włącz suwak zezwolenia na usuwanie plików w oknie Pomoc, aby odblokować tę funkcję.", "Funkcja zablokowana", AppDialogButtons.OK, AppDialogType.Information);
             return;
         }
 
         if (_processChecker.IsGameRunning())
         {
-            MessageBox.Show("Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed wykonaniem czyszczenia.", "Gra jest uruchomiona", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await _dialogService.ShowAsync("Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed wykonaniem czyszczenia.", "Gra jest uruchomiona", AppDialogButtons.OK, AppDialogType.Warning);
             return;
         }
 
         var targetPath = GamePath;
         if (!IsSafeGameDirectory(targetPath, out var err))
         {
-            MessageBox.Show(err, "Błąd bezpieczeństwa", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync(err, "Błąd bezpieczeństwa", AppDialogButtons.OK, AppDialogType.Error);
             return;
         }
 
-        var backupAsk = MessageBox.Show(
+        var backupAsk = await _dialogService.ShowAsync(
             "Czy chcesz przed usunięciem wykonać kopię zapasową folderu gry Among Us?\n\n" +
             "(Kopia nie jest wymagana, ale możesz ją utworzyć w razie potrzeby)",
             "Kopia zapasowa",
-            MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Question);
+            AppDialogButtons.YesNoCancel,
+            AppDialogType.Question);
 
-        if (backupAsk == MessageBoxResult.Cancel) return;
+        if (backupAsk == AppDialogResult.Cancel) return;
 
-        var confirm = MessageBox.Show(
+        var confirm = await _dialogService.ShowAsync(
             $"⚠️ UWAGA: Za chwilę zostaną bezpowrotnie usunięte WSZYSTKIE pliki gry Among Us z folderu:\n\n{targetPath}\n\n" +
             "Operacja ta przygotuje grę do czystej reinstalacji na platformie Steam.\n\n" +
             "Czy na pewno chcesz usunąć wszystkie pliki gry?",
             "Potwierdzenie usunięcia wszystkich plików gry",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+            AppDialogButtons.YesNo,
+            AppDialogType.Warning);
 
-        if (confirm != MessageBoxResult.Yes) return;
+        if (confirm != AppDialogResult.Yes) return;
 
         IsBusy = true;
         IsProgressIndeterminate = true;
@@ -1348,7 +1373,7 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            if (backupAsk == MessageBoxResult.Yes)
+            if (backupAsk == AppDialogResult.Yes)
             {
                 ProgressTitle = "Tworzenie kopii zapasowej...";
                 AddLog("Tworzenie kopii zapasowej przed pełnym usunięciem gry...");
@@ -1379,7 +1404,7 @@ public partial class MainViewModel : ObservableObject
             UpdateInstalledVersionDisplay();
             AddLog("Usunięto wszystkie pliki Among Us z folderu gry w celu ponownej instalacji.");
 
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 "Wszystkie pliki gry Among Us zostały pomyślnie usunięte z folderu Steam.\n\n" +
                 "CO NALEŻY TERAZ ZROBIĆ (Krok po kroku):\n\n" +
                 "1. Otwórz aplikację Steam na komputerze.\n" +
@@ -1387,13 +1412,13 @@ public partial class MainViewModel : ObservableObject
                 "3. Kliknij 'Zainstaluj' w Steamie, aby pobrać w 100% świeżą, oryginalną wersję gry od twórców (Innersloth).\n" +
                 "4. Po zakończeniu pobierania przez Steam, wróć do tego Managera i kliknij 'Pobierz i zainstaluj na Steam'.",
                 "Pliki gry usunięte - Instrukcja dalszych kroków",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+                AppDialogButtons.OK,
+                AppDialogType.Information);
         }
         catch (Exception ex)
         {
             AddLog($"Błąd usuwania plików gry: {ex.Message}");
-            MessageBox.Show($"Wystąpił błąd podczas usuwania plików gry:\n\n{ex.Message}", "Błąd", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Wystąpił błąd podczas usuwania plików gry:\n\n{ex.Message}", "Błąd", AppDialogButtons.OK, AppDialogType.Error);
         }
         finally
         {
@@ -1410,33 +1435,33 @@ public partial class MainViewModel : ObservableObject
     {
         if (!IsGamePathValid)
         {
-            MessageBox.Show("Folder gry nie został prawidłowo skonfigurowany.", "Uwaga", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await _dialogService.ShowAsync("Folder gry nie został prawidłowo skonfigurowany.", "Uwaga", AppDialogButtons.OK, AppDialogType.Warning);
             return;
         }
 
         if (_processChecker.IsGameRunning())
         {
-            MessageBox.Show("Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed czyszczeniem folderu pluginów.", "Gra jest uruchomiona", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await _dialogService.ShowAsync("Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed czyszczeniem folderu pluginów.", "Gra jest uruchomiona", AppDialogButtons.OK, AppDialogType.Warning);
             return;
         }
 
         var targetPath = GamePath;
         if (!IsSafeGameDirectory(targetPath, out var err))
         {
-            MessageBox.Show(err, "Błąd bezpieczeństwa", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync(err, "Błąd bezpieczeństwa", AppDialogButtons.OK, AppDialogType.Error);
             return;
         }
 
-        var confirm = MessageBox.Show(
+        var confirm = await _dialogService.ShowAsync(
             "Czy na pewno chcesz wyczyścić folder BepInEx/plugins?\n\n" +
             "Zostaną usunięte wyłącznie pliki wewnątrz folderu plugins.\n" +
             "Folder config, core, gra oraz kopie zapasowe pozostaną nienaruszone.\n\n" +
             "Możesz następnie ponownie zainstalować mody przez Managera.",
             "Szybkie czyszczenie folderu plugins",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            AppDialogButtons.YesNo,
+            AppDialogType.Question);
 
-        if (confirm != MessageBoxResult.Yes) return;
+        if (confirm != AppDialogResult.Yes) return;
 
         IsBusy = true;
         IsProgressIndeterminate = true;
@@ -1451,18 +1476,18 @@ public partial class MainViewModel : ObservableObject
             if (success)
             {
                 AddLog("Pomyślnie wyczyszczono folder BepInEx/plugins.");
-                MessageBox.Show(
+                await _dialogService.ShowAsync(
                     "Folder BepInEx/plugins został wyczyszczony.\n\n" +
                     "Możesz teraz zainstalować nową wersję modów przez Managera.",
                     "Wyczyszczono plugins",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                    AppDialogButtons.OK,
+                    AppDialogType.Information);
             }
         }
         catch (Exception ex)
         {
             AddLog($"Błąd czyszczenia plugins: {ex.Message}");
-            MessageBox.Show($"Wystąpił błąd podczas czyszczenia plugins:\n\n{ex.Message}", "Błąd", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Wystąpił błąd podczas czyszczenia plugins:\n\n{ex.Message}", "Błąd", AppDialogButtons.OK, AppDialogType.Error);
         }
         finally
         {
@@ -1515,7 +1540,7 @@ public partial class MainViewModel : ObservableObject
         RefreshGamePath();
         UpdateInstalledVersionDisplay();
         AddLog("Przełączono kontekst na główną instalację gry.");
-        _ = CheckForUpdatesAsync();
+        EvaluateUpdateStatusLocally();
     }
 
     [RelayCommand]
@@ -1540,7 +1565,7 @@ public partial class MainViewModel : ObservableObject
 
         IsInstancesVisible = false;
         AddLog($"Przełączono kontekst pracy na instancję: {instance.Name} ({instance.Path})");
-        _ = CheckForUpdatesAsync();
+        EvaluateUpdateStatusLocally();
     }
 
     [RelayCommand]
@@ -1584,30 +1609,30 @@ public partial class MainViewModel : ObservableObject
         var sourcePath = _modInstaller.ResolveGamePath();
         if (string.IsNullOrEmpty(sourcePath) || !_pathValidator.Validate(sourcePath).IsValid)
         {
-            MessageBox.Show("Nie wykryto poprawnej głównej instalacji Among Us jako źródła do skopiowania gry.", "Brak źródła", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await _dialogService.ShowAsync("Nie wykryto poprawnej głównej instalacji Among Us jako źródła do skopiowania gry.", "Brak źródła", AppDialogButtons.OK, AppDialogType.Warning);
             return;
         }
 
         var val = _instanceManager.ValidateNewInstanceLocation(NewInstanceParentFolder, NewInstanceName, sourcePath);
         if (!val.IsValid)
         {
-            MessageBox.Show(val.Message, "Nieprawidłowe dane instancji", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await _dialogService.ShowAsync(val.Message, "Nieprawidłowe dane instancji", AppDialogButtons.OK, AppDialogType.Warning);
             return;
         }
 
         var targetPath = Path.Combine(NewInstanceParentFolder, NewInstanceName);
 
-        var confirm = MessageBox.Show(
+        var confirm = await _dialogService.ShowAsync(
             $"Czy chcesz utworzyć nową niezależną instancję Among Us?\n\n" +
             $"• Nazwa: {NewInstanceName}\n" +
             $"• Ścieżka docelowa:\n{targetPath}\n\n" +
             $"• Zostaną skopiowane czyste pliki gry z:\n{sourcePath}\n\n" +
             $"Główna instalacja gry pozostanie całkowicie nienaruszona.",
             "Potwierdzenie utworzenia instancji",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            AppDialogButtons.YesNo,
+            AppDialogType.Question);
 
-        if (confirm != MessageBoxResult.Yes) return;
+        if (confirm != AppDialogResult.Yes) return;
 
         IsCreateInstanceDialogVisible = false;
         IsBusy = true;
@@ -1631,16 +1656,16 @@ public partial class MainViewModel : ObservableObject
             await RefreshInstancesAsync();
             SelectInstanceContext(createdItem);
 
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 $"Instancja '{NewInstanceName}' została pomyślnie utworzona!\n\nMożesz teraz niezależnie zainstalować w niej modyfikację TouMira bez wpływu na główną grę.",
                 "Instancja utworzona",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+                AppDialogButtons.OK,
+                AppDialogType.Information);
         }
         catch (Exception ex)
         {
             AddLog($"BŁĄD tworzenia instancji: {ex.Message}");
-            MessageBox.Show($"Nie udało się utworzyć instancji:\n\n{ex.Message}", "Błąd", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Nie udało się utworzyć instancji:\n\n{ex.Message}", "Błąd", AppDialogButtons.OK, AppDialogType.Error);
         }
         finally
         {
@@ -1657,15 +1682,15 @@ public partial class MainViewModel : ObservableObject
     {
         if (item == null || IsBusy) return;
 
-        var confirm = MessageBox.Show(
+        var confirm = await _dialogService.ShowAsync(
             $"Czy na pewno chcesz bezpowrotnie usunąć instancję '{item.Name}'?\n\n" +
             $"Ścieżka do usunięcia:\n{item.Path}\n\n" +
             $"Zostaną usunięte wyłącznie pliki w powyższym folderze instancji. Główna gra ani inne instancje NIE zostaną naruszone.",
             "Usuwanie instancji",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+            AppDialogButtons.YesNo,
+            AppDialogType.Warning);
 
-        if (confirm != MessageBoxResult.Yes) return;
+        if (confirm != AppDialogResult.Yes) return;
 
         try
         {
@@ -1679,12 +1704,12 @@ public partial class MainViewModel : ObservableObject
 
             await RefreshInstancesAsync();
 
-            MessageBox.Show($"Instancja '{item.Name}' została usunięta.", "Usunięto", MessageBoxButton.OK, MessageBoxImage.Information);
+            await _dialogService.ShowAsync($"Instancja '{item.Name}' została usunięta.", "Usunięto", AppDialogButtons.OK, AppDialogType.Information);
         }
         catch (Exception ex)
         {
             AddLog($"Błąd podczas usuwania instancji: {ex.Message}");
-            MessageBox.Show($"Błąd usuwania instancji:\n{ex.Message}", "Błąd", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Błąd usuwania instancji:\n{ex.Message}", "Błąd", AppDialogButtons.OK, AppDialogType.Error);
         }
     }
 
@@ -1698,13 +1723,13 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void LaunchInstance(InstanceItem? item)
+    private async Task LaunchInstanceAsync(InstanceItem? item)
     {
         if (item == null) return;
         var exePath = Path.Combine(item.Path, "Among Us.exe");
         if (!File.Exists(exePath))
         {
-            MessageBox.Show($"Nie znaleziono pliku Among Us.exe w kapsule:\n{item.Path}", "Błąd uruchamiania", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Nie znaleziono pliku Among Us.exe w kapsule:\n{item.Path}", "Błąd uruchamiania", AppDialogButtons.OK, AppDialogType.Error);
             return;
         }
 
@@ -1721,7 +1746,7 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             AddLog($"Błąd uruchamiania gry z kapsuły: {ex.Message}");
-            MessageBox.Show($"Nie udało się uruchomić gry z kapsuły:\n\n{ex.Message}", "Błąd", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Nie udało się uruchomić gry z kapsuły:\n\n{ex.Message}", "Błąd", AppDialogButtons.OK, AppDialogType.Error);
         }
     }
 
@@ -1732,11 +1757,11 @@ public partial class MainViewModel : ObservableObject
 
         if (_processChecker.IsGameRunning())
         {
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 "Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed aktualizacją modów.",
                 "Gra jest uruchomiona",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+                AppDialogButtons.OK,
+                AppDialogType.Warning);
             return;
         }
 
@@ -1745,26 +1770,26 @@ public partial class MainViewModel : ObservableObject
             await CheckForUpdatesAsync();
             if (LatestRelease == null)
             {
-                MessageBox.Show(
+                await _dialogService.ShowAsync(
                     "Nie udało się połączyć z serwerem wydań GitHub.\n\nMożesz użyć opcji 'Wskaż ZIP', jeśli posiadasz pobrany plik moda.",
                     "Brak połączenia",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                    AppDialogButtons.OK,
+                    AppDialogType.Information);
                 return;
             }
         }
 
         var release = LatestRelease;
-        var confirmResult = MessageBox.Show(
+        var confirmResult = await _dialogService.ShowAsync(
             $"Czy chcesz zainstalować wersję {release.VersionString} do kapsuły '{item.Name}'?\n\n" +
             $"• Docelowa kapsuła: {item.Name}\n" +
             $"• Ścieżka kapsuły:\n{item.Path}\n\n" +
             $"Główna instalacja Steam oraz pozostałe kapsuły pozostaną nienaruszone.",
             "Instalacja modów w kapsule",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            AppDialogButtons.YesNo,
+            AppDialogType.Question);
 
-        if (confirmResult != MessageBoxResult.Yes) return;
+        if (confirmResult != AppDialogResult.Yes) return;
 
         IsBusy = true;
         IsProgressIndeterminate = false;
@@ -1792,16 +1817,16 @@ public partial class MainViewModel : ObservableObject
             item.StatusText = $"Zainstalowany mod: {release.VersionString}";
 
             AddLog($"Pomyślnie zaktualizowano mody w kapsule {item.Name} do wersji {release.VersionString}.");
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 $"Kapsuła '{item.Name}' została pomyślnie zaktualizowana do wersji TouMira {release.VersionString}!",
                 "Aktualizacja kapsuły zakończona",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+                AppDialogButtons.OK,
+                AppDialogType.Information);
         }
         catch (Exception ex)
         {
             AddLog($"BŁĄD aktualizacji kapsuły: {ex.Message}");
-            MessageBox.Show($"Nie udało się zaktualizować kapsuły:\n\n{ex.Message}", "Błąd", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Nie udało się zaktualizować kapsuły:\n\n{ex.Message}", "Błąd", AppDialogButtons.OK, AppDialogType.Error);
         }
         finally
         {
@@ -1824,7 +1849,7 @@ public partial class MainViewModel : ObservableObject
 
         if (_processChecker.IsGameRunning())
         {
-            MessageBox.Show("Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed instalacją modów.", "Gra jest uruchomiona", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await _dialogService.ShowAsync("Gra Among Us jest aktualnie włączona!\n\nZamknij grę przed instalacją modów.", "Gra jest uruchomiona", AppDialogButtons.OK, AppDialogType.Warning);
             return;
         }
 
@@ -1854,16 +1879,16 @@ public partial class MainViewModel : ObservableObject
             item.StatusText = $"Zainstalowany mod: {verStr}";
 
             AddLog($"Pomyślnie zainstalowano mod z ZIP w kapsule {item.Name}.");
-            MessageBox.Show(
+            await _dialogService.ShowAsync(
                 $"Modyfikacja z pliku ZIP została zainstalowana w kapsule '{item.Name}'!",
                 "Sukces",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+                AppDialogButtons.OK,
+                AppDialogType.Information);
         }
         catch (Exception ex)
         {
             AddLog($"BŁĄD instalacji ZIP w kapsule: {ex.Message}");
-            MessageBox.Show($"Nie udało się zainstalować pliku ZIP:\n\n{ex.Message}", "Błąd", MessageBoxButton.OK, MessageBoxImage.Error);
+            await _dialogService.ShowAsync($"Nie udało się zainstalować pliku ZIP:\n\n{ex.Message}", "Błąd", AppDialogButtons.OK, AppDialogType.Error);
         }
         finally
         {

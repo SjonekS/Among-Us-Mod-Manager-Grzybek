@@ -32,31 +32,21 @@ public class ModInstallerService : IModInstallerService
 
     public VersionComparison CompareWithInstalled(ModPackageInfo package, string? customInstalledVersionString = null)
     {
-        if (customInstalledVersionString != null)
-        {
-            if (string.IsNullOrWhiteSpace(customInstalledVersionString))
-                return VersionComparison.FirstInstall;
-
-            if (Version.TryParse(customInstalledVersionString.TrimStart('v', 'V'), out var parsedVer))
-            {
-                if (package.Version > parsedVer) return VersionComparison.NewerVersion;
-                if (package.Version < parsedVer) return VersionComparison.OlderVersion;
-                return VersionComparison.SameVersion;
-            }
-
-            return VersionComparison.FirstInstall;
-        }
-
-        var installed = _configService.State.InstalledMod;
-        if (installed == null)
+        string? installedVerStr = customInstalledVersionString ?? _configService.State.InstalledMod?.VersionString;
+        if (string.IsNullOrWhiteSpace(installedVerStr))
         {
             return VersionComparison.FirstInstall;
         }
 
-        var installedVer = installed.AsVersion();
-        if (package.Version > installedVer) return VersionComparison.NewerVersion;
-        if (package.Version < installedVer) return VersionComparison.OlderVersion;
-        return VersionComparison.SameVersion;
+        var cmp = Helpers.ModVersionHelper.Compare(package.RawVersionString, installedVerStr);
+        if (cmp.HasValue)
+        {
+            if (cmp.Value > 0) return VersionComparison.NewerVersion;
+            if (cmp.Value < 0) return VersionComparison.OlderVersion;
+            return VersionComparison.SameVersion;
+        }
+
+        return VersionComparison.FirstInstall;
     }
 
     public string? ResolveGamePath()

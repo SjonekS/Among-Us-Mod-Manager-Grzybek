@@ -4,6 +4,8 @@ public enum ModInstallationStatus
 {
     NotInstalled,
     Installed,
+    InstalledUnknownVersion,
+    PartiallyDetected,
     UpdateAvailable,
     MissingCoreDependency,
     Unknown
@@ -20,6 +22,8 @@ public class ModCatalogItem
     public string RepoName { get; set; } = "";
     public string AssetFileNameFilter { get; set; } = "";
     public string TargetPluginFileName { get; set; } = "";
+    public List<string> AlternativePluginFileNames { get; set; } = new();
+    public List<string> KnownSubfolders { get; set; } = new();
     public bool RequiresCore { get; set; } = true;
     public bool IsCore { get; set; } = false;
     public string? ProjectUrl { get; set; }
@@ -35,6 +39,8 @@ public class ModCatalogItem
 
     // Stan runtime dla wybranej instancji
     public string? InstalledVersion { get; set; }
+    public string? DetectedFilePath { get; set; }
+    public string? DetectionNote { get; set; }
     public string? LatestRemoteVersion { get; set; }
     public ModInstallationStatus Status { get; set; } = ModInstallationStatus.NotInstalled;
     public GitHubReleaseInfo? LatestRelease { get; set; }

@@ -12,4 +12,9 @@ public class LocalState
     /// Existing backup archives.
     /// </summary>
     public List<BackupEntry> Backups { get; set; } = new();
+
+    /// <summary>
+    /// Niezależne stany i postępy poszczególnych samouczków (np. "core_v1", "instances_v1", "mod_browser_v1").
+    /// </summary>
+    public Dictionary<string, TutorialState> Tutorials { get; set; } = new();
 }

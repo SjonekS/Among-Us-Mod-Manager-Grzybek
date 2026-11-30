@@ -26,4 +26,14 @@ public class AppConfig
     /// Currently selected color theme (SteelBlue, Emerald, Amber, Titanium).
     /// </summary>
     public string SelectedTheme { get; set; } = "SteelBlue";
+
+    /// <summary>
+    /// View mode for Instances tab ("Tile" or "List").
+    /// </summary>
+    public string InstancesViewMode { get; set; } = "Tile";
+
+    /// <summary>
+    /// View mode for Mod Browser tab ("Tile" or "List").
+    /// </summary>
+    public string ModBrowserViewMode { get; set; } = "Tile";
 }
