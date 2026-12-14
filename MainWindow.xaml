@@ -9,6 +9,7 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=viewmodels:MainViewModel}"
         Title="Among Us Mod Manager v3.4" 
+        Icon="grzybek_mod_manager_icon.ico"
         Height="780" Width="1020"
         MinHeight="680" MinWidth="860"
         WindowStartupLocation="CenterScreen"

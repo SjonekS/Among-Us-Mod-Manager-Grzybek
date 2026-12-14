@@ -16,7 +16,12 @@
     <FileVersion>3.4.0.0</FileVersion>
     <Product>Among Us Mod Manager</Product>
     <Description>Manager modyfikacji TouMira dla gry Among Us</Description>
+    <ApplicationIcon>grzybek_mod_manager_icon.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="grzybek_mod_manager_icon.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
